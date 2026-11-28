@@ -79,7 +79,7 @@ Share the image file itself where you can: sites that shrink images a lot or re-
 
 
 ## The dungeon
-Each game builds a new 25×25 dungeon of rooms and corridors. Every grid space is one of these tiles:
+Each game builds a new 25×25 dungeon of rooms and corridors. The dungeon is **symmetric**: its top-left quarter is mirrored left-right and top-bottom, so it looks the same from every corner. (In the rare case that no good symmetric dungeon turns up, the game uses an ordinary one.) Every grid space is one of these tiles:
 
 | Tile | Map key | Robots can enter | Robots can see/shoot through |
 | ---- | ------- | ---------------- | ---------------------------- |
@@ -88,7 +88,7 @@ Each game builds a new 25×25 dungeon of rooms and corridors. Every grid space i
 | Door | `+` | Yes | No |
 | Nest | `@` | Yes | Yes |
 
-A grid space can hold one robot and any number of items. Ten random items are scattered on floor tiles at the start of each game, and a new random item appears somewhere on the floor every 500 ticks.
+A grid space can hold one robot and any number of items. At the start of each game, items are scattered on floor tiles in mirrored sets of four (12 items in all; 10 on an ordinary dungeon), so every corner starts with the same loot. After that, a new random item appears somewhere on the floor every 500 ticks.
 
 ## Time and movement rules
 - **Game length.** The game lasts 10,000 ticks. `gameTime` **counts down** from 10,000 to 0, so `myData.gameTime` is also the time you have left. A bigger `gameTime` means earlier, not later.
@@ -191,7 +191,7 @@ The tile where a robot starts becomes its **nest**. A robot's score is:
 
 Scores are shown live in each robot's panel. When time runs out, the winner (or a tie) is announced at the top of the screen.
 
-Starting positions are fair. All nests are chosen together, as far apart as possible (by walking distance), out of each other's line of sight, and on empty tiles. They're then handed out to the robots in random order, so no seat gets a better spot.
+Starting positions are fair. On a symmetric dungeon the nests are mirror images of one tile, so every robot starts in exactly the same position relative to the map, the loot and the other nests: four robots get all four corners' copies, and two robots get opposite corners. Three robots get three of the four corners, which can't all be spaced exactly alike, so one nest is usually a few steps closer to the others (about half the imbalance of an ordinary dungeon). The tile is chosen so that the nests are out of each other's line of sight and far apart (by walking distance). (On an ordinary dungeon, the nests are just placed as far apart as possible, out of each other's line of sight.) They're then handed out to the robots in random order, so no seat gets a better spot.
 
 **Freshly banked items are locked.** An item put down on a nest can only be taken by the nest's owner for the next 200 ticks. After that, anyone standing on the nest can take it (a raid). This stops loot from bouncing straight back and forth between rival nests. Picking an item up and putting it down again starts its 200 ticks over.
 
@@ -377,7 +377,7 @@ The late-game and combat settings are on `WorldData` in `Code/src/hardware.ts`:
 
 | Setting | Default | What it does |
 | ------- | ------- | ------------ |
-| `startingItems` | 10 | Items on the map at the start. |
+| `startingItems` | 10 | Items on the map at the start (on a symmetric dungeon, rounded to a whole number of mirrored sets of four). |
 | `itemSpawnInterval` | 500 | Ticks between new random items. 0 turns this off. |
 | `lateValueBonus` | 2 | New items' worth is multiplied by 1 + this × the fraction of the game gone. |
 | `treasureChanceStart`, `treasureChanceEnd` | 0.1, 0.6 | The chance that a new item is treasure, at the start and at the end of the game. |
@@ -385,6 +385,9 @@ The late-game and combat settings are on `WorldData` in `Code/src/hardware.ts`:
 | `respawnDelay` | 500 | Ticks before a destroyed robot respawns. 0 turns respawning off. |
 | `respawnProtection` | 100 | Ticks a respawned robot can't be damaged (unless it attacks first). 0 turns protection off. |
 | `maxShieldBlock` | 0.5 | The largest fraction of each element's damage a shield can block. |
+| `symmetricMaps` | true | Mirror the dungeon so every nest starts in the same position. false makes ordinary dungeons. |
+| `symmetricFloor` | [100, 150] | The range of open tiles a symmetric dungeon must have (an ordinary one has about 105–130). |
+| `symmetricNestSpacing` | 8 | The fewest steps between nests on a symmetric dungeon. |
 | `freshBankLock` | 200 | Ticks after an item is put down on a nest during which only the nest's owner can take it. 0 turns this off. |
 | `nestRepairInterval` | 15 | Ticks per point of armor repaired, per Armor item, on the nest. 0 turns repair off. |
 | `emSlowPerDamage` | 1 | Ticks each point of ElectroMagnetic damage adds to the target's current action (once per action). |

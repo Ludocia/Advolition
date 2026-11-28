@@ -192,6 +192,18 @@ class WorldData {
     maxShieldBlock = 0.5;
     nestRepairInterval = 15;
 
+    // Symmetric maps: the map is mirrored left-right and top-bottom, and the
+    // nests are mirror images of each other, so no nest starts in a better
+    // spot. The top-left quarter is taken from a dungeon dug to
+    // symmetricDugPercentage. A map is only used if its connected open
+    // ground is within symmetricFloor (a normal map has about 105-130 tiles)
+    // and nests can be at least symmetricNestSpacing steps apart; otherwise
+    // the map is made the normal way.
+    symmetricMaps = true;
+    symmetricDugPercentage = 0.2;
+    symmetricFloor = [100, 150];
+    symmetricNestSpacing = 8;
+
     // An item put down on a nest can't be taken by anyone but the nest's
     // owner for this many ticks, so banked loot doesn't bounce straight back
     // and forth between rival nests. 0 turns this off.
