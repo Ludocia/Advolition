@@ -81,11 +81,11 @@
             </figcaption>
           </figure>
           <figure class="sample">
-            <a class="sample-card" href="Samples/cards/Pirate-v1.0.png" download title="Download the Pirate card"><img src="Samples/cards/Pirate-v1.0.png" alt="Pirate robot card" loading="lazy"></a>
+            <a class="sample-card" href="Samples/cards/Pirate-v1.1.png" download title="Download the Pirate card"><img src="Samples/cards/Pirate-v1.1.png" alt="Pirate robot card" loading="lazy"></a>
             <figcaption>
               <div class="sample-title"><strong>Pirate</strong> <span class="sample-style">Raider</span></div>
               <p>Raids other robots&#x27; nests while their owners are away, and leaves locked nests alone.</p>
-              <div class="sample-links"><a href="Samples/cards/Pirate-v1.0.png" download>Download card</a> · <a href="Samples/pirate.js" target="_blank" rel="noopener">View script</a></div>
+              <div class="sample-links"><a href="Samples/cards/Pirate-v1.1.png" download>Download card</a> · <a href="Samples/pirate.js" target="_blank" rel="noopener">View script</a></div>
             </figcaption>
           </figure>
           <figure class="sample">
@@ -157,9 +157,10 @@
             <option value="2">2x</option>
             <option value="5">5x</option>
             <option value="20">20x</option>
-            <option value="100">100x</option>
+            <option value="max">Max</option>
           </select>
         </label>
+        <button id="skip" onclick="skipToEvent()" title="Play on to the next kill or raid">Skip to next event</button>
         <button id="logs" onclick="downloadLogs()">Download logs</button>
         <span class="bench-controls" title="Play several battles without animation and compare the robots">
           <button id="bench-run" onclick="runBenchFromControls()">Run</button>
@@ -170,8 +171,13 @@
       <div id="arena-empty" class="message big" hidden>
         No battle yet. <a href="#workshop">Load robots in the workshop</a>, then press Start battle.
       </div>
+      <div id="arena-notice" class="message error" hidden></div>
       <div id="bench" class="bench" hidden></div>
       <canvas id="canvas"></canvas>
+      <details id="feed" class="feed">
+        <summary>All kills and raids (<span id="feed-count">0</span>)</summary>
+        <ol id="feed-list"></ol>
+      </details>
     </section>
   </main>
 

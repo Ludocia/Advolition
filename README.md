@@ -23,7 +23,7 @@ The game has three screens: the home page, **the workshop** and **the arena**. *
 
 When you're ready, press **Start battle**. **The arena** then runs the battle with every loaded robot:
 - **Restart battle** starts a new battle with the same robots, and **Stop** ends it.
-- **Pause** and **Speed** (1x to 100x) control playback.
+- **Pause** and **Speed** (1x to 20x, or Max: as fast as your computer can go) control playback. **Skip to next event** plays on quickly to the next kill or raid, even while paused.
 - **Download logs** saves every robot's full log from the current or last battle as a text file.
 - **Run** (the test bench) plays 10, 25 or 50 full battles without animating them, then shows each robot's wins, average score (± its uncertainty), score range, kills, deaths and program errors. One battle is mostly luck (the map and where the nests are), so use this to tell whether a change really made your robot better. Tick **Same maps** to use the same set of maps every time, so you can compare two versions of a robot fairly. The arena then shows the last battle's final screen.
 - **Back to the workshop** ends the battle and returns to the workshop.
@@ -32,7 +32,8 @@ In the arena, the top of the screen is the spectator view:
 - **The whole map** as it really is. Each robot is a numbered dot in its own colour, and each nest is a square outline in the same colour. Item piles show how many items they hold, and shots appear as lines that end in a ring (a white ring is a hit). At high speeds every shot stays on screen for at least 3 frames. Piles that hold only respawn kit, which is worth nothing, are drawn faded, and the "On Ground" list marks such items "(no value)".
 - **A scoreboard**, sorted by score. It shows each robot's score, the worth banked on its nest, the worth it's carrying, its kills and deaths, and whether it's home, out exploring, or waiting to respawn.
 - **A worth chart** showing, for each robot, the score it would have if it were home: banked items plus everything it's carrying. Unlike the score itself, this doesn't drop every time a robot leaves its nest, so changes in the lead are real.
-- **A feed of kills and raids**, newest first, each with the tick it happened. A raid is a robot taking valuable items from another robot's nest; several items taken in a row are combined into one line.
+- **A feed of the latest kills and raids**, newest first, each with the tick it happened, and with both robots' names in their colours. A raid is a robot taking valuable items from another robot's nest; several items taken in a row are combined into one line. On the map, a raided nest flashes in the raider's colour with the worth taken. Kills and raids are also marked along the bottom of the worth chart.
+- **All kills and raids**, under the arena, lists every one since the start of the battle.
 
 Below that, each robot has its own panel showing its stats, its event log, a map of what it has scanned (the robot only knows what's on this map), its inventory, and any items on the ground beneath it.
 
@@ -40,7 +41,7 @@ Seven sample robots are included, as scripts and as cards, each with a different
 - **Gatherer** ([script](Samples/gatherer.js), [card](Samples/cards/Gatherer-v1.1.png)) explores, collects items, banks them on its nest, fights back when shot, and heads home before time runs out. It's commented step by step, so it's a good starting point for your own robot.
 - **Sentinel** ([script](Samples/sentinel.js), [card](Samples/cards/Sentinel-v1.3.png)) stays home, scans, and shoots any robot its latest scan found, scanning again after a miss.
 - **Prospector** ([script](Samples/prospector.js), [card](Samples/cards/Prospector-v1.0.png)) is a treasure hunter: it picks loot by worth against distance and weight, and hurries heavy prizes straight home.
-- **Pirate** ([script](Samples/pirate.js), [card](Samples/cards/Pirate-v1.0.png)) raids other robots' nests while their owners are away, and leaves locked nests alone.
+- **Pirate** ([script](Samples/pirate.js), [card](Samples/cards/Pirate-v1.1.png)) raids other robots' nests while their owners are away, and leaves locked nests alone.
 - **Bounty Hunter** ([script](Samples/bounty-hunter.js), [card](Samples/cards/BountyHunter-v1.0.png)) arms up with the best guns it finds and hunts robots carrying loot for their bounties, going home to repair when hurt.
 - **Bulwark** ([script](Samples/bulwark.js), [card](Samples/cards/Bulwark-v1.0.png)) stacks Armor and shields, collects close to home, and guards its nest from intruders.
 - **Sprinter** ([script](Samples/sprinter.js), [card](Samples/cards/Sprinter-v1.0.png)) banks its Blaster and Armor to move almost twice as fast, grabs light treasure, and runs from other robots. It can't fight, so it dies more often.
@@ -54,7 +55,7 @@ A card has two sides, saved side by side in one image.
 
 The **front** shows:
 - the robot's name (its `Program` class);
-- a robot picture and colours generated from its code, so every robot looks different;
+- a robot picture generated from its code, so every robot looks different, in the colour of its `@colour` field (or one picked from its code);
 - trait badges guessed from the actions it uses;
 - a description;
 - the card ID and how much of the card the code uses.
@@ -69,9 +70,10 @@ Share the image file itself where you can: sites that shrink images a lot or re-
 //   over more than one line.
 // @designer Your name
 // @version 1.0
+// @colour teal
 //
 ```
-Leave a blank comment line (`//`) after the fields. Without them, the card shows the first comment line and any numbered list in the comment block.
+`@colour` picks the card's colour: one of red, vermilion, orange, gold, lime, green, teal, cyan, sky, blue, indigo, violet, magenta or pink. Without it, a colour is picked from the code. Leave a blank comment line (`//`) after the fields. Without them, the card shows the first comment line and any numbered list in the comment block.
 
 
 
@@ -191,10 +193,15 @@ Scores are shown live in each robot's panel. When time runs out, the winner (or 
 
 Starting positions are fair. All nests are chosen together, as far apart as possible (by walking distance), out of each other's line of sight, and on empty tiles. They're then handed out to the robots in random order, so no seat gets a better spot.
 
+**Freshly banked items are locked.** An item put down on a nest can only be taken by the nest's owner for the next 200 ticks. After that, anyone standing on the nest can take it (a raid). This stops loot from bouncing straight back and forth between rival nests. Picking an item up and putting it down again starts its 200 ticks over.
+
 ## What changed for robot programs
 Rule changes sometimes change the data your program gets. Robots saved as cards keep their old code, so check this list if a robot that used to work starts logging program errors.
 
 - **`lastHit.from` can be `null`.** It is only given when the attacker was within your scan range. Check it before using it (`if (hit.from) ...`). The new **`lastHit.direction`** always says roughly which way the shot came from.
+- **Freshly banked items are locked.** For 200 ticks after an item is put down on a nest, only the nest's owner can take it. A `Take` of such an item fails with `<item> was banked too recently`, and the item's `lockedUntil` says when it unlocks.
+- **Choosing a copy.** `Take`, `Drop`, `Equip` and `Unequip` take an optional index to pick which copy of an item to use, such as `new Equip('Armor', 2)`.
+- **Repeatable randomness.** `Math.random` in a robot's program is seeded from the game, so the same game seed (for example a test-bench battle with **Same maps** ticked) plays out the same way every time.
 - **Nests are locked while their owner is destroyed.** A `Take` there fails with `nest is locked while its owner is destroyed`.
 - **`Take` picks the most valuable copy** of the named item on your tile, and after a `Take` or `Drop` your `itemMap` for your own tile is up to date.
 - **Treasure and rising values:** new items include treasure (nine kinds, from `Ancient Coin` to `Dragon Egg`) that has no use but is worth a lot, and items appearing later are worth more, so the same item name can have different worths. Use `item.stats.worth`, not the name, to judge value.
@@ -252,12 +259,23 @@ A program's `run` method returns one of these:
 | ------ | ------------ |
 | `new Move(target)` | Moves one step toward the `target` Vector. If the next tile isn't passable or another robot is standing on it, the robot stays put, unless that robot is stepping into its tile, or the tile is the moving robot's own nest, in which case they swap places. |
 | `new Scan()` | Updates the robot's map within its scan range. Walls and doors block line of sight. |
-| `new Take(itemName)` | Picks up the named item from the robot's tile, if it has room. If there are several, it takes the most valuable. Items on the nest of a destroyed robot can't be taken until it respawns. |
-| `new Drop(itemName)` | Drops the named item onto the robot's tile. |
-| `new Equip(itemName)` | Equips the named item. If this goes over the limit of 4, the item equipped longest ago is unequipped. |
-| `new Unequip(itemName)` | Unequips the named item. |
+| `new Take(itemName, index?)` | Picks up the named item from the robot's tile, if it has room. If there are several, it takes the most valuable one it may take. Items on the nest of a destroyed robot can't be taken until it respawns, and items put down on a nest in the last 200 ticks can only be taken by its owner. |
+| `new Drop(itemName, index?)` | Drops the named item onto the robot's tile. |
+| `new Equip(itemName, index?)` | Equips the named item. If this goes over the limit of 4, the item equipped longest ago is unequipped. |
+| `new Unequip(itemName, index?)` | Unequips the named item. |
 | `new Attack(target)` | Attacks along a straight line toward the `target` Vector. |
 | `new Say(message)` | Writes a message to the robot's log. It finishes at once, so the program is called again on the next tick. |
+
+**Choosing which copy.** With several items of the same name, `Drop` and `Equip` use an unequipped one and `Unequip` an equipped one. To pick a particular copy, add its index: its place in your inventory (`myData.robots[myData.myID].items`) for `Drop`, `Equip` and `Unequip`, or its place in your tile's list (`myData.itemMap[x][y]`) for `Take`. The item at that index must have the name you give, or the action fails. For example, to equip your freshest Armor:
+```javascript
+const items = myData.robots[myData.myID].items;
+let best = -1;
+items.forEach((item, i) => {
+    if (item.name === 'Armor' && !item.isEquipped && (best < 0 || item.stats.armor > items[best].stats.armor)) best = i;
+});
+if (best >= 0) return new Equip('Armor', best);
+```
+Indexes change when items move (equipping moves an item to the front of the inventory, and unequipping to the back), so work them out on the turn you use them.
 
 Positions use the `Vector` class: `new Vector(x, y)`. `Move` and `Attack` targets are rounded to the nearest whole tile. It has helpers such as `add`, `subtract`, `isEqualTo`, `getDistanceTo` and `getPathTo` (the straight line a move or shot follows, ignoring walls).
 
@@ -280,8 +298,8 @@ Positions use the `Vector` class: `new Vector(x, y)`. `Move` and `Attack` target
   |---|---|
   | `move` | `blocked by Wall` (or another tile name), `blocked by <robot name>` |
   | `attack` | `missed`, `target is protected` |
-  | `take` | `no <item> here`, `inventory full`, `nest is locked while its owner is destroyed` |
-  | `drop`, `equip`, `unequip` | `has no <item>` |
+  | `take` | `no <item> here`, `no <item> at index <n>`, `inventory full`, `nest is locked while its owner is destroyed`, `<item> was banked too recently` |
+  | `drop`, `equip`, `unequip` | `has no <item>`, `has no <item> at index <n>` |
   | any | `unknown command "<command>"`, `not a valid action`, or the error message if `run` threw an error |
 - **`lastHit`** tells you who last shot you, and from where if they were within your scan range.
 - **`console.log`** works inside your program. Its output appears in the browser's developer console (usually opened with F12).
@@ -344,6 +362,8 @@ Arrays indexed by element use 0 = Kinetic, 1 = Thermal, 2 = ElectroMagnetic.
 | `name` | string | Item name, used by `Take`, `Drop`, `Equip` and `Unequip`. |
 | `stats` | Stats | What the item adds when equipped. |
 | `isEquipped` | boolean | True if the item is equipped. |
+| `isTreasure` | boolean | True for treasure, which does nothing but is worth a lot. |
+| `lockedUntil` | number or missing | Only on items lying on a nest, put down in the last 200 ticks: until `gameTime` falls to this value, only the nest's owner can take the item. |
 
 ### Tile
 | Field | Type | Description |
@@ -365,6 +385,7 @@ The late-game and combat settings are on `WorldData` in `Code/src/hardware.ts`:
 | `respawnDelay` | 500 | Ticks before a destroyed robot respawns. 0 turns respawning off. |
 | `respawnProtection` | 100 | Ticks a respawned robot can't be damaged (unless it attacks first). 0 turns protection off. |
 | `maxShieldBlock` | 0.5 | The largest fraction of each element's damage a shield can block. |
+| `freshBankLock` | 200 | Ticks after an item is put down on a nest during which only the nest's owner can take it. 0 turns this off. |
 | `nestRepairInterval` | 15 | Ticks per point of armor repaired, per Armor item, on the nest. 0 turns repair off. |
 | `emSlowPerDamage` | 1 | Ticks each point of ElectroMagnetic damage adds to the target's current action (once per action). |
 

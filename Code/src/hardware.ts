@@ -6,6 +6,10 @@ class Item {
     isEquipped: boolean = false;
     isTreasure: boolean = false;   // treasure does nothing; it is only worth points
 
+    // Set on an item just put down on a nest: until gameTime falls to this
+    // value, only the nest's owner can take it (see WorldData.freshBankLock).
+    lockedUntil?: number;
+
     constructor(name: string, effects: Stats) {
         this.name = name;
         this.stats = effects;
@@ -187,6 +191,11 @@ class WorldData {
     // ticks, up to the item's original armor (0 turns repair off).
     maxShieldBlock = 0.5;
     nestRepairInterval = 15;
+
+    // An item put down on a nest can't be taken by anyone but the nest's
+    // owner for this many ticks, so banked loot doesn't bounce straight back
+    // and forth between rival nests. 0 turns this off.
+    freshBankLock = 200;
 
     // Each point of ElectroMagnetic damage delays the target's current action
     // by this many ticks. Each action can only be slowed once, so repeated EM

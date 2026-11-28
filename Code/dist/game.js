@@ -13,11 +13,13 @@ class Game {
     static robotColours = [[235, 87, 87], [86, 156, 255], [96, 205, 110], [240, 200, 60]];
     kills = [];
     deaths = [];
-    events_feed = [];
+    events_feed = []; // every kill and raid, oldest first
+    flashes = []; // raids, shown on the map
     shots = [];
     scoreHistory = []; // each robot's score, every scoreSampleTicks ticks
     scoreSampleTicks = 100;
-    panelTop = 480; // where the robot panels start, below the spectator view
+    mapTile = 22; // size of a tile on the spectator map, in pixels
+    panelTop = 34 + 25 * 22 + 36; // where the robot panels start, below the spectator view
     programs = [];
     scanData = [];
     paper;
@@ -189,17 +191,19 @@ class Game {
                 }
             }
             // Redraw the game window.
-            if (draw || this.gameTime == 0) {
-                this.paper.erasePaper();
-                this.displaySpectator();
-                for (var i = 0; i < this.arena.robots.length; i++) {
-                    this.displayRobotStats(i);
-                }
-            }
-            // When time runs out, announce the result.
-            if (this.gameTime == 0)
-                this.showResult();
+            if (draw || this.gameTime == 0)
+                this.draw();
         }
+    }
+    // Draws the whole game window, and the result once time has run out.
+    draw() {
+        this.paper.erasePaper();
+        this.displaySpectator();
+        for (var i = 0; i < this.arena.robots.length; i++) {
+            this.displayRobotStats(i);
+        }
+        if (this.gameTime == 0)
+            this.showResult();
     }
     showResult() {
         let robots = this.arena.robots;
@@ -322,6 +326,9 @@ class Game {
             else {
                 topTextFrame = topMapFrame + 20;
                 centerTextFrame = mapFrameSize / 2 + leftMapFrame;
+                // A dark band behind the label, so the map doesn't show through it.
+                this.paper.ctx.fillStyle = 'rgba(0,0,0,0.85)';
+                this.paper.ctx.fillRect(leftMapFrame + 1, topTextFrame - 14, mapFrameSize - 2, 20);
                 this.paper.drawListItem(centerTextFrame, topTextFrame, 'DESTROYED', red);
             }
             // Draw a frame around the map.
@@ -382,13 +389,22 @@ class Game {
     carriedWorth(robotID) {
         return this.arena.robots[robotID].items.reduce((sum, item) => sum + item.stats.worth, 0);
     }
-    addToFeed(text, rgb) {
-        this.events_feed.push({ time: this.gameTime, text: text, rgb: rgb });
-        if (this.events_feed.length > 12)
-            this.events_feed.shift();
+    // Adds a line to the feed. `parts` colours the line piece by piece (for
+    // example the raider's and the victim's names each in their own colour).
+    addToFeed(text, rgb, parts) {
+        this.events_feed.push({ time: this.gameTime, text: text, rgb: rgb, parts: parts });
     }
-    // Reports a raid in the feed. Several items taken from the same nest by the
-    // same robot within 200 ticks are combined into one line.
+    // A feed line naming two robots, each in its own colour.
+    feedParts(first, middle, second, end) {
+        const grey = [180, 180, 180];
+        return [
+            { text: this.arena.robots[first].name, rgb: this.colourOf(first) }, { text: middle, rgb: grey },
+            { text: this.arena.robots[second].name, rgb: this.colourOf(second) }, { text: end, rgb: grey }
+        ];
+    }
+    // Reports a raid in the feed and flashes it on the map. Several items
+    // taken from the same nest by the same robot within 200 ticks are combined
+    // into one line.
     addRaidToFeed(raiderID, ownerID, worth) {
         let raider = this.arena.robots[raiderID], owner = this.arena.robots[ownerID];
         let last = this.events_feed[this.events_feed.length - 1];
@@ -403,14 +419,17 @@ class Game {
             last.raid = { raider: raiderID, owner: ownerID, items: 1, worth: worth };
         }
         let r = last.raid;
-        last.text = `${raider.name} raided ${owner.name}'s nest (${r.items} item${r.items > 1 ? 's' : ''}, worth ${r.worth})`;
+        let details = ` (${r.items} item${r.items > 1 ? 's' : ''}, worth ${r.worth})`;
+        last.text = `${raider.name} raided ${owner.name}'s nest${details}`;
+        last.parts = this.feedParts(raiderID, ' raided ', ownerID, `'s nest${details}`);
+        this.flashes.push({ pos: new Vector(owner.nest.x, owner.nest.y), rgb: this.colourOf(raiderID), text: `−${worth}`, time: this.gameTime, drawn: 0 });
     }
     /**
      * The spectator view across the top of the screen: the whole map as it
      * really is, a scoreboard, and a feed of kills and respawns.
      */
     displaySpectator() {
-        const left = 10, top = 34, tile = 16;
+        const left = 10, top = 34, tile = this.mapTile;
         const size = this.world.size;
         const robots = this.arena.robots;
         // (At the end, the game-over banner takes this spot.)
@@ -429,10 +448,10 @@ class Game {
                     const valuable = items.some(item => item.stats.worth > 0);
                     this.paper.drawSprite(left + x * tile, top + y * tile, this.world.itemSprite, tile, valuable ? 1 : 0.3);
                     if (items.length > 1)
-                        this.paper.drawText(left + x * tile + tile, top + y * tile + tile, `${items.length}`, [255, 255, 255], 'right', 'bold 9px Arial');
+                        this.paper.drawText(left + x * tile + tile, top + y * tile + tile, `${items.length}`, [255, 255, 255], 'right', 'bold 11px Arial');
                     // Treasure is marked with a gold diamond.
                     if (items.some(item => item.isTreasure))
-                        this.paper.drawText(left + x * tile + tile / 2, top + y * tile + tile * 0.75, '◆', [255, 205, 50], 'center', 'bold 13px Arial');
+                        this.paper.drawText(left + x * tile + tile / 2, top + y * tile + tile * 0.75, '◆', [255, 205, 50], 'center', 'bold 17px Arial');
                 }
             }
         }
@@ -456,6 +475,18 @@ class Game {
             this.paper.drawRing(left + (shot.to.x + 0.5) * tile, top + (shot.to.y + 0.5) * tile, shot.hit ? tile * 0.75 : tile * 0.4, shot.hit ? [255, 255, 255] : shot.rgb, shotAlpha(shot));
             shot.drawn++;
         });
+        // Raids: the raided nest flashes in the raider's colour, with the worth
+        // taken floating up from it. Like shots, each is shown for at least 3 frames.
+        const flashLife = 120;
+        this.flashes = this.flashes.filter(flash => flash.time - this.gameTime < flashLife || flash.drawn < 3);
+        this.flashes.forEach(flash => {
+            const age = Math.min(flash.time - this.gameTime, flashLife) / flashLife;
+            const alpha = Math.max(1 - age, flash.drawn < 3 ? 0.8 : 0);
+            const cx = left + (flash.pos.x + 0.5) * tile, cy = top + (flash.pos.y + 0.5) * tile;
+            this.paper.drawRing(cx, cy, tile * (0.7 + 0.6 * age), flash.rgb, alpha);
+            this.paper.drawText(cx, cy - tile * (0.6 + 1.2 * age), flash.text, flash.rgb, 'center', 'bold 15px Arial', alpha);
+            flash.drawn++;
+        });
         this.paper.drawFrame(left, top, size.x * tile, size.y * tile, [90, 90, 90]);
         // Scoreboard.
         const boardLeft = left + size.x * tile + 30;
@@ -478,14 +509,18 @@ class Game {
         });
         this.paper.drawText(boardLeft, top + 150, 'Score = items on the nest, plus the robot\'s own worth while it is home.', [120, 120, 120], 'left', '11px Arial');
         // Score over time.
-        this.drawScoreChart(boardLeft, top + 180, 680, size.y * tile - 185);
-        // Feed of kills and respawns.
-        const feedLeft = boardLeft + 720;
-        this.paper.drawText(feedLeft, top + 10, 'Kills and raids (tick, newest first)', [120, 120, 120], 'left', 'bold 13px Arial');
-        this.events_feed.slice().reverse().forEach((event, k) => {
-            this.paper.ctx.font = '13px Arial';
-            const line = this.paper.fitText(`${this.duration - event.time}  ${event.text}`, this.paper.CANVAS_WIDTH - feedLeft - 8);
-            this.paper.drawText(feedLeft, top + 34 + k * 18, line, event.rgb, 'left', '13px Arial', k < 4 ? 1 : 0.6);
+        const boardWidth = this.paper.CANVAS_WIDTH - boardLeft - 10;
+        const chartTop = top + 175, chartHeight = 230;
+        this.drawScoreChart(boardLeft, chartTop, boardWidth, chartHeight);
+        // The latest kills and raids (the full list is under the canvas).
+        const feedTop = chartTop + chartHeight + 25;
+        const feedLines = Math.max(1, Math.floor((top + size.y * tile - feedTop - 10) / 18));
+        this.paper.drawText(boardLeft, feedTop, 'Kills and raids (tick, newest first)', [120, 120, 120], 'left', 'bold 13px Arial');
+        this.events_feed.slice(-feedLines).reverse().forEach((event, k) => {
+            const y = feedTop + 22 + k * 18, alpha = k < 4 ? 1 : 0.6;
+            const time = `${this.duration - event.time}`;
+            this.paper.drawText(boardLeft + 36, y, time, [120, 120, 120], 'right', '13px Arial', alpha);
+            this.paper.drawParts(boardLeft + 46, y, event.parts || [{ text: event.text, rgb: event.rgb }], boardWidth - 46, '13px Arial', alpha);
         });
     }
     // Samples every robot's worth for the chart: what it would score if it
@@ -521,9 +556,18 @@ class Game {
         this.paper.drawText(left + 26, chartBottom, '0', grey, 'right', '10px Arial');
         this.paper.drawText(left + 30, chartBottom + 12, 'start', grey, 'left', '10px Arial');
         this.paper.drawText(left + width - 10, chartBottom + 12, `tick ${this.duration}`, grey, 'right', '10px Arial');
+        // Kills and raids, as ticks along the bottom in the colour of the robot
+        // that made them.
+        const at = (time) => x((this.duration - time) / this.scoreSampleTicks);
+        this.events_feed.forEach(event => this.paper.drawLine(at(event.time), chartBottom - 6, at(event.time), chartBottom, event.rgb, 0.8, 1));
         this.scoreHistory.forEach((history, i) => {
             for (let k = 1; k < history.length; k++) {
                 this.paper.drawLine(x(k - 1), y(history[k - 1]), x(k), y(history[k]), this.colourOf(i), 1, 2);
+            }
+            // Each line's robot number at its end.
+            if (history.length > 0) {
+                const k = history.length - 1;
+                this.paper.drawRobotDot(x(k) + 8, y(history[k]), 6, this.colourOf(i), `${i + 1}`);
             }
         });
     }
@@ -572,6 +616,7 @@ class Game {
         let action = new Action();
         action.command = raw.command;
         action.item = typeof raw.item === 'string' ? raw.item : '';
+        action.index = Number.isInteger(raw.index) && raw.index >= 0 ? raw.index : -1;
         action.message = typeof raw.message === 'string' ? raw.message.slice(0, 200) : '';
         if (action.command == 'move' || action.command == 'attack') {
             if (!raw.target)
@@ -804,7 +849,8 @@ class Game {
                 this.appendToLog(attacker, this.gameTime, bounty > 0 ? `Destroys ${defender.name} (+${bounty} bounty)` : `Destroys ${defender.name}`);
                 this.kills[action.robotID]++;
                 this.deaths[targetID]++;
-                this.addToFeed(`${attacker.name} destroyed ${defender.name}${bounty > 0 ? ` (+${bounty} bounty)` : ''}`, this.colourOf(action.robotID));
+                const bountyText = bounty > 0 ? ` (+${bounty} bounty)` : '';
+                this.addToFeed(`${attacker.name} destroyed ${defender.name}${bountyText}`, this.colourOf(action.robotID), this.feedParts(action.robotID, ' destroyed ', targetID, bountyText));
             }
         }
     }
@@ -920,28 +966,35 @@ class Game {
         this.batteryColor[action.robotID].deactivate();
         this.powerColor[action.robotID].deactivate();
     }
-    // Finds the item a command refers to. With several items of the same name,
-    // prefer one in the right state: an unequipped one to equip, an equipped one
-    // to unequip, and an unequipped one to drop.
-    findItem(items, name, prefer) {
+    // Finds the item a command refers to. With an index, it is the item at
+    // that place in the list, if it has the right name. Otherwise, with several
+    // items of the same name, prefer one in the right state: an unequipped one
+    // to equip, an equipped one to unequip, and an unequipped one to drop.
+    findItem(items, name, prefer, index = -1) {
+        if (index >= 0)
+            return items[index] && items[index].name === name ? index : -1;
         let wanted = items.findLastIndex(d => d.name === name && d.isEquipped == (prefer == 'equipped'));
         return wanted >= 0 ? wanted : items.findLastIndex(d => d.name === name);
     }
+    // The reason an Equip, Unequip or Drop names no item the robot has.
+    missingItem(action) {
+        return action.index >= 0 ? `has no ${action.item} at index ${action.index}` : `has no ${action.item}`;
+    }
     requestEquip(robotID, action) {
         // Does item exist in inventory?
-        let itemID = this.findItem(this.arena.robots[robotID].items, action.item, 'unequipped');
+        let itemID = this.findItem(this.arena.robots[robotID].items, action.item, 'unequipped', action.index);
         if (itemID >= 0) {
             let delay = this.arena.robots[robotID].stats.getActionTime();
             // Add action to event que.
             this.events.push(new GameEvent(robotID, action, this.gameTime - delay));
         }
         else {
-            this.setActionResult(robotID, 'equip', `has no ${action.item}`);
+            this.setActionResult(robotID, 'equip', this.missingItem(action));
         }
     }
     resolveEquip(event) {
         // Move item to the top of the list and set to active.
-        let itemID = this.findItem(this.arena.robots[event.robotID].items, event.action.item, 'unequipped');
+        let itemID = this.findItem(this.arena.robots[event.robotID].items, event.action.item, 'unequipped', event.action.index);
         if (itemID >= 0) {
             this.arena.robots[event.robotID].items.unshift(this.arena.robots[event.robotID].items.splice(itemID, 1)[0]);
             this.arena.robots[event.robotID].items[0].isEquipped = true;
@@ -950,26 +1003,26 @@ class Game {
             this.setActionResult(event.robotID, 'equip');
         }
         else {
-            this.setActionResult(event.robotID, 'equip', `has no ${event.action.item}`);
+            this.setActionResult(event.robotID, 'equip', this.missingItem(event.action));
         }
         // Equip items and apply mods.
         this.equipItems(this.arena.robots[event.robotID]);
     }
     requestUnequip(robotID, action) {
         // Does item exist in inventory?
-        let itemID = this.findItem(this.arena.robots[robotID].items, action.item, 'equipped');
+        let itemID = this.findItem(this.arena.robots[robotID].items, action.item, 'equipped', action.index);
         if (itemID >= 0) {
             let delay = this.arena.robots[robotID].stats.getActionTime();
             // Add action to event que.
             this.events.push(new GameEvent(robotID, action, this.gameTime - delay));
         }
         else {
-            this.setActionResult(robotID, 'unequip', `has no ${action.item}`);
+            this.setActionResult(robotID, 'unequip', this.missingItem(action));
         }
     }
     resolveUnequip(event) {
         // Move item to the bottom of the list and set to inactive.
-        let itemID = this.findItem(this.arena.robots[event.robotID].items, event.action.item, 'equipped');
+        let itemID = this.findItem(this.arena.robots[event.robotID].items, event.action.item, 'equipped', event.action.index);
         if (itemID >= 0) {
             this.arena.robots[event.robotID].items[itemID].isEquipped = false;
             this.arena.robots[event.robotID].items.push(this.arena.robots[event.robotID].items.splice(itemID, 1)[0]);
@@ -978,50 +1031,45 @@ class Game {
             this.setActionResult(event.robotID, 'unequip');
         }
         else {
-            this.setActionResult(event.robotID, 'unequip', `has no ${event.action.item}`);
+            this.setActionResult(event.robotID, 'unequip', this.missingItem(event.action));
         }
         // Equip items and apply mods.
         this.equipItems(this.arena.robots[event.robotID]);
     }
     requestDrop(robotID, action) {
         // Does item exist in inventory?
-        let itemID = this.findItem(this.arena.robots[robotID].items, action.item, 'unequipped');
+        let itemID = this.findItem(this.arena.robots[robotID].items, action.item, 'unequipped', action.index);
         if (itemID >= 0) {
             let delay = this.arena.robots[robotID].stats.getActionTime();
             // Add action to event que.
             this.events.push(new GameEvent(robotID, action, this.gameTime - delay));
         }
         else {
-            this.setActionResult(robotID, 'drop', `has no ${action.item}`);
+            this.setActionResult(robotID, 'drop', this.missingItem(action));
         }
     }
     resolveDrop(event) {
         let robot = this.arena.robots[event.robotID];
-        let itemID = this.findItem(robot.items, event.action.item, 'unequipped');
+        let itemID = this.findItem(robot.items, event.action.item, 'unequipped', event.action.index);
         if (itemID >= 0) {
             this.dropItem(robot, itemID);
             this.setActionResult(event.robotID, 'drop');
         }
         else {
-            this.setActionResult(event.robotID, 'drop', `has no ${event.action.item}`);
+            this.setActionResult(event.robotID, 'drop', this.missingItem(event.action));
         }
     }
     requestTake(robotID, action) {
         // Does the robot have enough room in its inventory?
         if (this.arena.robots[robotID].stats.maxCarry > this.arena.robots[robotID].items.length) {
-            // Does item exist in tile? Is the tile a nest whose owner is destroyed?
-            let location = this.arena.robots[robotID].pos;
-            let itemID = this.findItemOnTile(location, action.item);
-            if (itemID >= 0 && this.isLockedNest(robotID, location)) {
-                this.setActionResult(robotID, 'take', 'nest is locked while its owner is destroyed');
-            }
-            else if (itemID >= 0) {
+            let choice = this.chooseTake(robotID, action);
+            if (choice.itemID >= 0) {
                 let delay = this.arena.robots[robotID].stats.getActionTime();
                 // Add action to event que.
                 this.events.push(new GameEvent(robotID, action, this.gameTime - delay));
             }
             else {
-                this.setActionResult(robotID, 'take', `no ${action.item} here`);
+                this.setActionResult(robotID, 'take', choice.reason);
             }
         }
         else {
@@ -1031,24 +1079,22 @@ class Game {
     resolveTake(event) {
         // Move item to inventory.
         let location = this.arena.robots[event.robotID].pos;
-        let itemID = this.findItemOnTile(location, event.action.item);
-        if (itemID >= 0 && this.isLockedNest(event.robotID, location)) {
-            this.setActionResult(event.robotID, 'take', 'nest is locked while its owner is destroyed');
-        }
-        else if (itemID >= 0) {
-            let item = this.arena.itemMap[location.x][location.y].splice(itemID, 1)[0];
+        let choice = this.chooseTake(event.robotID, event.action);
+        if (choice.itemID >= 0) {
+            let item = this.arena.itemMap[location.x][location.y].splice(choice.itemID, 1)[0];
+            delete item.lockedUntil;
             this.arena.robots[event.robotID].items.push(item);
             // Write to event log.
             this.appendToLog(this.arena.robots[event.robotID], this.gameTime, `Takes the ${event.action.item}`);
             // Taking something of value from another robot's nest is a raid.
-            let ownerID = this.arena.robots.findIndex((r, i) => i != event.robotID && r.nest.isEqualTo(location));
-            if (ownerID >= 0 && item.stats.worth > 0)
+            let ownerID = this.nestOwner(location);
+            if (ownerID >= 0 && ownerID != event.robotID && item.stats.worth > 0)
                 this.addRaidToFeed(event.robotID, ownerID, item.stats.worth);
             this.seeOwnTile(event.robotID);
             this.setActionResult(event.robotID, 'take');
         }
         else {
-            this.setActionResult(event.robotID, 'take', `no ${event.action.item} here`);
+            this.setActionResult(event.robotID, 'take', choice.reason);
         }
         // Equip items and apply mods.
         this.equipItems(this.arena.robots[event.robotID]);
@@ -1103,15 +1149,34 @@ class Game {
             }
         }
     }
-    // The item of this name on a tile that a Take picks up: the most valuable
-    // copy, so a robot never takes a worthless copy when a valuable one is there.
-    findItemOnTile(location, name) {
-        let cell = this.arena.itemMap[location.x][location.y], best = -1;
-        cell.forEach((item, i) => {
-            if (item.name === name && (best < 0 || item.stats.worth >= cell[best].stats.worth))
-                best = i;
-        });
-        return best;
+    // The item a Take picks up from the robot's tile, or why it can't take one.
+    // Without an index, it is the most valuable copy it may take, so a robot
+    // never takes a worthless copy when a valuable one is there. Nobody can
+    // take from the nest of a destroyed robot, and only a nest's owner can
+    // take items just put down there (see WorldData.freshBankLock).
+    chooseTake(robotID, action) {
+        let location = this.arena.robots[robotID].pos;
+        let cell = this.arena.itemMap[location.x][location.y];
+        let named = cell.map((item, i) => i).filter(i => cell[i].name === action.item && (action.index < 0 || i == action.index));
+        if (named.length == 0) {
+            return { itemID: -1, reason: action.index >= 0 ? `no ${action.item} at index ${action.index}` : `no ${action.item} here` };
+        }
+        if (this.isLockedNest(robotID, location))
+            return { itemID: -1, reason: 'nest is locked while its owner is destroyed' };
+        let free = named.filter(i => !this.isFreshlyBanked(robotID, location, cell[i]));
+        if (free.length == 0)
+            return { itemID: -1, reason: `${action.item} was banked too recently` };
+        let best = free.reduce((a, b) => cell[b].stats.worth >= cell[a].stats.worth ? b : a);
+        return { itemID: best, reason: '' };
+    }
+    // The robot whose nest is at this location, or -1.
+    nestOwner(location) {
+        return this.arena.robots.findIndex(r => r.nest.isEqualTo(location));
+    }
+    // Whether an item on a nest was put down too recently for this robot to take it.
+    isFreshlyBanked(robotID, location, item) {
+        let owner = this.nestOwner(location);
+        return owner >= 0 && owner != robotID && item.lockedUntil !== undefined && this.gameTime > item.lockedUntil;
     }
     // A nest's items can't be taken while its owner is destroyed, so a robot
     // can't be shot off its nest and then robbed before it can come back.
@@ -1130,8 +1195,15 @@ class Game {
         if (robot.items.length > itemID) {
             let location = robot.pos;
             this.appendToLog(robot, this.gameTime, `drops its ${robot.items[itemID].name}`);
-            robot.items[itemID].isEquipped = false;
-            this.arena.itemMap[location.x][location.y].push(robot.items.splice(itemID, 1)[0]);
+            let item = robot.items.splice(itemID, 1)[0];
+            item.isEquipped = false;
+            // An item put down on a nest is locked to everyone but the nest's
+            // owner for a while (freshBankLock ticks).
+            if (this.world.freshBankLock > 0 && this.nestOwner(location) >= 0)
+                item.lockedUntil = this.gameTime - this.world.freshBankLock;
+            else
+                delete item.lockedUntil;
+            this.arena.itemMap[location.x][location.y].push(item);
             this.equipItems(robot);
             this.seeOwnTile(robot.robotID);
         }

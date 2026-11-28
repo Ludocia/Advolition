@@ -2,13 +2,16 @@
 //
 // @description Raids other robots' nests while their owners are away, then sails home with the loot. It won't stay to fight a nest's owner, and leaves locked nests alone.
 // @designer Advolition samples
-// @version 1.0
+// @version 1.1
+// @colour magenta
 //
 // What it does:
 //   1. Equips its starting gear and scans every few turns.
 //   2. Finds other robots' nests (Nest tiles that aren't its own) and the
 //      loot on them, and raids a nest whose owner isn't standing on it.
 //   3. If a nest is locked (its owner is destroyed), leaves it for a while.
+//      Items just banked on a nest are locked for a while too (their
+//      lockedUntil says until when), so it only goes for loot it can take.
 //   4. Between raids it collects loot from the floor, and it banks
 //      everything at home.
 
@@ -53,7 +56,7 @@ class Pirate extends Program {
         if (atHome && loot.length > 0) return new Drop(loot[0].name);
         if (this.timeToGoHome(d, me, home)) return atHome ? new Scan() : this.goTo(d, home);
 
-        const valuableHere = d.itemMap[here.x][here.y].filter(i => i.stats.worth > 0).sort((a, b) => b.stats.worth - a.stats.worth)[0];
+        const valuableHere = d.itemMap[here.x][here.y].filter(i => i.stats.worth > 0 && this.canTake(d, i, 0)).sort((a, b) => b.stats.worth - a.stats.worth)[0];
         if (!atHome && valuableHere && !this.skip.has(here.x + ',' + here.y) && me.items.length < me.stats.maxCarry) return new Take(valuableHere.name);
 
         if (this.turns % 4 === 1) return new Scan();
@@ -62,7 +65,8 @@ class Pirate extends Program {
         // A nest to raid: another robot's nest with loot on it and nobody
         // seen standing on it in our latest look.
         const isNest = (x, y) => d.tileMap[x][y] >= 0 && d.tiles[d.tileMap[x][y]].name === 'Nest' && !(x === home.x && y === home.y);
-        const raid = this.nearest(d, here, (x, y) => isNest(x, y) && d.robotMap[x][y] < 0 && d.itemMap[x][y].some(i => i.stats.worth > 0));
+        const raid = this.nearest(d, here, (x, y) => isNest(x, y) && d.robotMap[x][y] < 0 &&
+            d.itemMap[x][y].some(i => i.stats.worth > 0 && this.canTake(d, i, here.getDistanceTo(new Vector(x, y)) * (me.stats.bulk + 1))));
         if (raid) return this.goTo(d, raid);
 
         const item = this.nearest(d, here, (x, y) => !(x === home.x && y === home.y) && d.itemMap[x][y].some(i => i.stats.worth > 0));
@@ -70,6 +74,13 @@ class Pirate extends Program {
         const frontier = this.nearest(d, here, (x, y) => this.isFrontier(d, me, x, y));
         if (frontier) return this.goTo(d, frontier);
         return atHome ? new Scan() : this.goTo(d, home);
+    }
+
+    // Whether an item on another robot's nest will be unlocked by the time we
+    // could take it, `ticks` from now. (An item just put down on a nest has a
+    // lockedUntil: until gameTime falls to it, only the nest's owner can take it.)
+    canTake(d, item, ticks) {
+        return item.lockedUntil === undefined || d.gameTime - ticks <= item.lockedUntil;
     }
 
     // ----- Helpers (the same in every sample robot) -----

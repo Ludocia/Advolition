@@ -13,8 +13,9 @@ var gameTimer = 0;
 var battleRobots: { name: string, code: string }[] = [];
 
 // Playback controls: ticks played per frame, and whether the game is paused.
-var gameSpeed = 1;
+var gameSpeed = 1;           // 0 means as fast as possible
 var isPaused = false;
+var skipFrom = -1;           // while skipping to the next event: the feed's length when the skip began
 
 // ---------------------------------------------------------------------------
 // Screens.
@@ -63,12 +64,19 @@ async function runGame() {
 
     // Load each robot's program into its own sandbox. Skip a robot whose code
     // has an error or doesn't end with `new MyProgram();`.
+    const notice = document.getElementById('arena-notice');
+    const skipped: string[] = [];
+    if (notice) notice.hidden = true;
     for (const robot of battleRobots) {
         let bot: SandboxedBot;
         try {
-          bot = await SandboxedBot.load(robot.code);
+          bot = await SandboxedBot.load(robot.code, rng.getUniformInt(0, 2147483647));
         } catch(error) {
-          alert(`${robot.name} wasn't added to the battle because ${error instanceof Error ? error.message : error}`);
+          skipped.push(`${robot.name} wasn't added to the battle because ${error instanceof Error ? error.message : error}`);
+          if (notice) {
+            notice.innerHTML = skipped.map(text => escapeHtml(text).replace(/\n/g, '<br>')).join('<br>') + ' <a href="#workshop">Fix it in the workshop</a>.';
+            notice.hidden = false;
+          }
           continue;
         }
 
@@ -91,17 +99,32 @@ async function runGame() {
     currentGame = game;
     lastGame = game;
 
-    // Game loop: every 10 ms, play gameSpeed ticks and draw the last one.
+    // Game loop: every 10 ms, play gameSpeed ticks and draw the last one. At
+    // Max speed (gameSpeed 0), play as many ticks as fit in 30 ms. "Skip to
+    // the next event" plays at Max speed, without drawing, until the next kill
+    // or raid, even while paused.
     const step = async () => {
       if(runID != gameRunID) return;
-      if(isPaused) {
+      if(isPaused && skipFrom < 0) {
         gameTimer = setTimeout(step, 50);
         return;
       }
-      for(let tick = 0; tick < gameSpeed && game.gameTime > 0; tick++) {
-        await game.run(tick == gameSpeed - 1);
-        if(runID != gameRunID) return;
+      if(skipFrom >= 0 || gameSpeed == 0) {
+        const until = performance.now() + 30;
+        while(game.gameTime > 0 && performance.now() < until) {
+          if(skipFrom >= 0 && game.events_feed.length > skipFrom) break;
+          await game.run(false);
+          if(runID != gameRunID) return;
+        }
+        if(skipFrom >= 0 && (game.events_feed.length > skipFrom || game.gameTime == 0)) skipFrom = -1;
+        if(skipFrom < 0 || gameSpeed == 0) game.draw();
+      } else {
+        for(let tick = 0; tick < gameSpeed && game.gameTime > 0; tick++) {
+          await game.run(tick == gameSpeed - 1);
+          if(runID != gameRunID) return;
+        }
       }
+      showFeed(game);
 
       if(game.gameTime > 0) {
         gameTimer = setTimeout(step, 10);
@@ -111,6 +134,31 @@ async function runGame() {
       }
     };
     step();
+}
+
+// Plays on to the next kill or raid.
+function skipToEvent() {
+    if(currentGame && currentGame.gameTime > 0) skipFrom = currentGame.events_feed.length;
+}
+
+// The full list of kills and raids, under the canvas. It is only rebuilt
+// when the feed has changed.
+var shownFeed = '';
+function showFeed(game: Game) {
+    const list = document.getElementById('feed-list');
+    const count = document.getElementById('feed-count');
+    if(!list) return;
+    const last = game.events_feed[game.events_feed.length - 1];
+    const key = `${game.events_feed.length}:${last ? last.text : ''}:${game.duration}:${game.arena.robots.map(r => r.name).join()}`;
+    if(key === shownFeed) return;
+    shownFeed = key;
+    if(count) count.textContent = `${game.events_feed.length}`;
+    const colour = (rgb: number[]) => `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
+    list.innerHTML = game.events_feed.slice().reverse().map(event => {
+        const parts = event.parts || [{ text: event.text, rgb: event.rgb }];
+        return `<li><span class="tick">${game.duration - event.time}</span> ` +
+            parts.map(p => `<span style="color:${colour(p.rgb)}">${escapeHtml(p.text)}</span>`).join('') + '</li>';
+    }).join('') || '<li class="hint">No kills or raids yet.</li>';
 }
 
 // ---------------------------------------------------------------------------
@@ -159,7 +207,7 @@ async function runBench(count: number = 10, sameMaps: boolean = false) {
         if (sameMaps) rng.setSeed(1000 + n);   // battle n always gets the same map
         const game = new Game(new GaiaData(), 10000);
         for (const robot of robots) {
-            try { game.addRobot(await SandboxedBot.load(robot.code), robot.name, true); }
+            try { game.addRobot(await SandboxedBot.load(robot.code, rng.getUniformInt(0, 2147483647)), robot.name, true); }
             catch (error) { problems.add(`${robot.name} couldn't battle because ${error instanceof Error ? error.message : error}`); }
             if (runID != gameRunID) { game.stop(); return; }
         }
@@ -187,6 +235,8 @@ async function runBench(count: number = 10, sameMaps: boolean = false) {
     }
     if (sameMaps) rng.setSeed(Date.now());   // back to new maps for normal battles
     show(`Test bench: ${count} battles${sameMaps ? ' on the same maps' : ''}`);
+    // Show the last battle's final screen and feed (they are labelled as such).
+    if (lastGame) { lastGame.draw(); showFeed(lastGame); }
 }
 
 const avg = (values: number[]) => values.length ? values.reduce((a, b) => a + b, 0) / values.length : -1;
@@ -204,7 +254,7 @@ function togglePause() {
 }
 
 function setSpeed(speed: string) {
-    gameSpeed = Math.max(1, parseInt(speed) || 1);
+    gameSpeed = speed === 'max' ? 0 : Math.max(1, parseInt(speed) || 1);
 }
 
 // Saves every robot's full log from the current or last game as a text file.
@@ -223,6 +273,9 @@ function downloadLogs() {
 
 function stopGame() {
     gameRunID ++;
+    const notice = document.getElementById('arena-notice');
+    if (notice) notice.hidden = true;
+    skipFrom = -1;
     clearTimeout(gameTimer);
     if(currentGame) {
       currentGame.stop();

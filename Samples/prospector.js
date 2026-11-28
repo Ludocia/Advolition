@@ -3,6 +3,7 @@
 // @description Hunts treasure. It weighs each find's worth against how far away it is and how heavy it is, and hurries heavy prizes like Golden Statues and Dragon Eggs straight home.
 // @designer Advolition samples
 // @version 1.0
+// @colour orange
 //
 // What it does:
 //   1. Equips its starting gear and scans every few turns.

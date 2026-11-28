@@ -4,6 +4,7 @@ class Action {
     target = new Vector(0, 0);
     range = 0;
     item = '';
+    index = -1; // which copy of the item: its place in the list, or -1 for the default choice
     message = '';
     constructor() { }
 }
@@ -22,31 +23,39 @@ class Move extends Action {
     }
 }
 class Take extends Action {
-    constructor(item) {
+    constructor(item, index) {
         super();
         this.command = "take";
         this.item = item;
+        if (index !== undefined)
+            this.index = index;
     }
 }
 class Drop extends Action {
-    constructor(item) {
+    constructor(item, index) {
         super();
         this.command = "drop";
         this.item = item;
+        if (index !== undefined)
+            this.index = index;
     }
 }
 class Equip extends Action {
-    constructor(item) {
+    constructor(item, index) {
         super();
         this.command = "activate";
         this.item = item;
+        if (index !== undefined)
+            this.index = index;
     }
 }
 class Unequip extends Action {
-    constructor(item) {
+    constructor(item, index) {
         super();
         this.command = "inactivate";
         this.item = item;
+        if (index !== undefined)
+            this.index = index;
     }
 }
 class Scan extends Action {

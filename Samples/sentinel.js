@@ -3,6 +3,7 @@
 // @description Stays home, scans every turn and shoots the nearest robot it can see.
 // @designer Advolition samples
 // @version 1.3
+// @colour indigo
 //
 // What it does:
 //   1. Equips its Scanner, Blaster and Armor.

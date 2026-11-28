@@ -3,6 +3,7 @@ class Action {
     target: Vector = new Vector(0, 0);
     range: number = 0;
     item: string = '';
+    index: number = -1;     // which copy of the item: its place in the list, or -1 for the default choice
     message: string = '';
 
     constructor(){}
@@ -25,34 +26,38 @@ class Move extends Action {
 }
 
 class Take extends Action {
-    constructor(item: string) {
+    constructor(item: string, index?: number) {
         super();
         this.command = "take";
         this.item = item;
+        if(index !== undefined) this.index = index;
     }
 }
 
 class Drop extends Action {
-    constructor(item: string) {
+    constructor(item: string, index?: number) {
         super();
         this.command = "drop";
         this.item = item;
+        if(index !== undefined) this.index = index;
     }
 }
 
 class Equip extends Action {
-    constructor(item: string) {
+    constructor(item: string, index?: number) {
         super();
         this.command = "activate";
         this.item = item;
+        if(index !== undefined) this.index = index;
     }
 }
 
 class Unequip extends Action {
-    constructor(item: string) {
+    constructor(item: string, index?: number) {
         super();
         this.command = "inactivate";
         this.item = item;
+        if(index !== undefined) this.index = index;
     }
 }
 
