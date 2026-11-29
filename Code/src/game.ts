@@ -1,5 +1,9 @@
 // A line in the spectator feed: a kill or a raid.
-type FeedEvent = { time: number, text: string, rgb: number[], parts?: { text: string, rgb: number[] }[], raid?: { raider: number, owner: number, items: number, worth: number } };
+type FeedEvent = { time: number, text: string, rgb: number[], parts?: { text: string, rgb: number[] }[], raid?: { raider: number, owner: number, items: number, worth: number, flash: MapEffect } };
+
+// A shot or raid shown on the spectator map for a while: `time` is when it
+// happened (gameTime) and `drawn` how many frames have shown it.
+type MapEffect = { time: number, drawn: number };
 
 class Game {
     gameTime: number;
@@ -512,13 +516,35 @@ class Game {
         } else {
             this.addToFeed('', this.colourOf(raiderID));
             last = this.events_feed[this.events_feed.length - 1];
-            last.raid = { raider: raiderID, owner: ownerID, items: 1, worth: worth };
+            let flash = { pos: new Vector(owner.nest.x, owner.nest.y), rgb: this.colourOf(raiderID), text: '', time: this.gameTime, drawn: 0 };
+            last.raid = { raider: raiderID, owner: ownerID, items: 1, worth: worth, flash: flash };
         }
-        let r = last.raid;
+        let r = last.raid!;
         let details = ` (${r.items} item${r.items > 1 ? 's' : ''}, worth ${r.worth})`;
         last.text = `${raider.name} raided ${owner.name}'s nest${details}`;
         last.parts = this.feedParts(raiderID, ' raided ', ownerID, `'s nest${details}`);
-        this.flashes.push({ pos: new Vector(owner.nest.x, owner.nest.y), rgb: this.colourOf(raiderID), text: `−${worth}`, time: this.gameTime, drawn: 0 });
+
+        // One flash per raid, showing the total taken so far, restarted by each item.
+        let flash = r.flash as { pos: Vector, rgb: number[], text: string, time: number, drawn: number };
+        flash.text = `−${r.worth}`;
+        flash.time = this.gameTime;
+        flash.drawn = 0;
+        this.flashes = this.flashes.filter(f => f !== flash && this.isRecent(f, Game.flashLife));
+        this.flashes.push(flash);
+    }
+
+    // How long shots and raid flashes stay on the spectator map, in ticks.
+    static shotLife = 60;
+    static flashLife = 120;
+
+    // Whether a shot or flash should still be on the map. It is shown for its
+    // life in ticks. At high speed one frame can cover many ticks, so it is
+    // also shown for at least 3 frames, but never once it is more than 2
+    // lives old: after a stretch played without drawing (Skip to next event,
+    // the test bench), old effects don't all reappear at once.
+    isRecent(effect: MapEffect, life: number) {
+        const age = effect.time - this.gameTime;
+        return age < life || (effect.drawn < 3 && age < 2 * life);
     }
 
     /**
@@ -557,9 +583,9 @@ class Game {
 
         // Shots from the last 60 ticks, fading out. At high speed a frame can
         // cover many ticks, so every shot is also shown for at least 3 frames.
-        const shotLife = 60;
-        const shotAlpha = (shot: { time: number, drawn: number }) => Math.max(1 - (shot.time - this.gameTime) / shotLife, shot.drawn < 3 ? 0.7 : 0);
-        this.shots = this.shots.filter(shot => shot.time - this.gameTime < shotLife || shot.drawn < 3);
+        const shotLife = Game.shotLife;
+        const shotAlpha = (shot: MapEffect) => Math.max(1 - (shot.time - this.gameTime) / shotLife, shot.drawn < 3 ? 0.7 : 0);
+        this.shots = this.shots.filter(shot => this.isRecent(shot, shotLife));
         this.shots.forEach(shot => {
             this.paper.drawLine(left + (shot.from.x + 0.5) * tile, top + (shot.from.y + 0.5) * tile,
                                 left + (shot.to.x + 0.5) * tile, top + (shot.to.y + 0.5) * tile, shot.rgb, shotAlpha(shot), 2);
@@ -578,8 +604,8 @@ class Game {
 
         // Raids: the raided nest flashes in the raider's colour, with the worth
         // taken floating up from it. Like shots, each is shown for at least 3 frames.
-        const flashLife = 120;
-        this.flashes = this.flashes.filter(flash => flash.time - this.gameTime < flashLife || flash.drawn < 3);
+        const flashLife = Game.flashLife;
+        this.flashes = this.flashes.filter(flash => this.isRecent(flash, flashLife));
         this.flashes.forEach(flash => {
             const age = Math.min(flash.time - this.gameTime, flashLife) / flashLife;
             const alpha = Math.max(1 - age, flash.drawn < 3 ? 0.8 : 0);
@@ -866,7 +892,9 @@ class Game {
             if(!this.world.tiles[tileID].transparent) break;
         }
 
-        // Remember the shot so the spectator view can draw it.
+        // Remember the shot so the spectator view can draw it (forgetting
+        // ones too old to draw, for games that aren't being drawn).
+        this.shots = this.shots.filter(shot => this.isRecent(shot, Game.shotLife));
         this.shots.push({
             from: new Vector(this.arena.robots[action.robotID].pos.x, this.arena.robots[action.robotID].pos.y),
             to: new Vector(shotEnd.x, shotEnd.y),
