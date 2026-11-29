@@ -89,6 +89,7 @@ select { font: inherit; background: var(--panel-2); color: var(--text); border: 
 .workshop-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 .message { color: #ffcf7a; min-height: 1.5em; margin: 8px 0; }
 .message.big { font-size: 18px; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 24px; }
+.message.error { color: #ff9a9a; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 18px; }
 .slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 560px), 1fr)); gap: 16px; }
 .slot {
   --slot-hue: 210;
@@ -192,6 +193,11 @@ select { font: inherit; background: var(--panel-2); color: var(--text); border: 
 .bench th { color: var(--muted); font-weight: 600; font-size: 13px; }
 .bench .hint { margin: 10px 0 0; }
 .bench td.bad { color: #ff9a9a; font-weight: 600; }
+.feed { margin-top: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 18px; }
+.feed summary { cursor: pointer; color: var(--muted); font-weight: 600; }
+.feed ol { list-style: none; margin: 10px 0 0; padding: 0; max-height: 360px; overflow-y: auto; font-size: 14px; }
+.feed li { padding: 3px 0; border-bottom: 1px solid var(--line); }
+.feed .tick { display: inline-block; min-width: 3.5em; color: var(--muted); font-variant-numeric: tabular-nums; }
 .bench-controls { display: inline-flex; gap: 6px; align-items: center; padding-left: 8px; border-left: 1px solid var(--line); }
 .bench-controls label { color: var(--muted); display: inline-flex; gap: 4px; align-items: center; }
 #canvas { display: block; width: 100%; height: auto; background: #000; border-radius: 8px; }

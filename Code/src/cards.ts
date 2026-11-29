@@ -163,10 +163,10 @@ namespace Cards {
         return (crc ^ 0xffffffff) >>> 0;
     }
     async function deflate(bytes: Uint8Array) {
-        return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
+        return new Uint8Array(await new Response(new Blob([bytes as BlobPart]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
     }
     async function inflate(bytes: Uint8Array) {
-        return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+        return new Uint8Array(await new Response(new Blob([bytes as BlobPart]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
     }
 
     // Every byte is XORed with a fixed pseudo-random stream before it is drawn
@@ -310,8 +310,27 @@ namespace Cards {
     }
     const hsl = (h: number, s: number, l: number) => `hsl(${h},${s}%,${l}%)`;
 
-    /** The card's colour (its hue, 0-359), which is derived from the code. */
-    export const hueOf = (code: string) => hashString(code) % 360;
+    /**
+     * The card colours: hues spaced so that each looks different (an evenly
+     * spread hue would come out green far too often, because a wide band of
+     * hues all looks green).
+     */
+    export const COLOURS: { [name: string]: number } = {
+        red: 0, vermilion: 18, orange: 34, gold: 50, lime: 85, green: 135, teal: 172,
+        cyan: 192, sky: 210, blue: 232, indigo: 255, violet: 278, magenta: 305, pink: 332,
+    };
+
+    /**
+     * The card's colour (its hue, 0-359): the one named by the code's
+     * "// @colour" field, or else one picked from the code.
+     */
+    export function hueOf(code: string) {
+        const fields = describe(code).fields;
+        const named = (fields.colour || fields.color || "").trim().toLowerCase();
+        if (Object.prototype.hasOwnProperty.call(COLOURS, named)) return COLOURS[named];
+        const hues = Object.values(COLOURS);
+        return hues[hashString(code) % hues.length];
+    }
 
     // An RGB colour of exactly the given luma, in the card's hue.
     function stripColour(hue: number, luma: number) {
@@ -411,7 +430,7 @@ namespace Cards {
         const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
         canvas.width = WIDTH; canvas.height = HEIGHT;
         const info = describe(code);
-        const seed = hashString(code), hue = seed % 360;
+        const seed = hashString(code), hue = hueOf(code);
         const cardID = crc32(new TextEncoder().encode(code)).toString(16).toUpperCase().padStart(8, '0');
 
         ctx.fillStyle = '#000'; ctx.fillRect(0, 0, WIDTH, HEIGHT);

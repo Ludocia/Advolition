@@ -70,12 +70,14 @@ class SandboxedBot implements Bot {
     /**
      * Loads a program's source code into a new sandbox. Rejects with a
      * readable message if the code has an error or doesn't create a program.
+     * `seed` seeds the program's Math.random, so a game played from the same
+     * seed plays out the same way even for programs that use randomness.
      */
-    static async load(code: string): Promise<SandboxedBot> {
+    static async load(code: string, seed: number = Math.floor(Math.random() * 4294967296)): Promise<SandboxedBot> {
         // Catch syntax errors first, with their line number, without running anything.
         const syntax = await SandboxedBot.findSyntaxError(code);
         if(syntax) throw new Error(`its program has an error on line ${syntax.line}:\n${syntax.message}`);
-        return SandboxedBot.start(code);
+        return SandboxedBot.start(code, seed);
     }
 
     /**
@@ -102,12 +104,20 @@ class SandboxedBot implements Bot {
             const timer = setTimeout(() => done({ message: 'SyntaxError', line: 0, column: 0 }), 2000);
             worker.onerror = (event) => {
                 event.preventDefault();
-                done({ message: String(event.message).replace(/^Uncaught /, ''), line: event.lineno, column: event.colno });
+                done({ message: SandboxedBot.withHint(String(event.message).replace(/^Uncaught /, '')), line: event.lineno, column: event.colno });
             };
         });
     }
 
-    private static start(code: string): Promise<SandboxedBot> {
+    // Parser messages such as "Unexpected end of input" don't say what's wrong,
+    // and the usual cause is a bracket that was opened and never closed.
+    static withHint(message: string) {
+        if(/Unexpected end of input/.test(message)) return message + ' (a closing } or ) may be missing)';
+        if(/Unexpected (identifier|token)/.test(message)) return message + ' (a } , ) or ; may be missing on or above this line)';
+        return message;
+    }
+
+    private static start(code: string, seed: number): Promise<SandboxedBot> {
         const source = new Blob([SandboxedBot.workerSource()], { type: 'text/javascript' });
         const url = URL.createObjectURL(source);
         const worker = new Worker(url);
@@ -135,7 +145,7 @@ class SandboxedBot implements Bot {
                 fail(`its program has an error:\n${event.message}`);
             };
 
-            worker.postMessage({ type: 'load', code: code });
+            worker.postMessage({ type: 'load', code: code, seed: seed });
         });
     }
 
@@ -215,6 +225,16 @@ self.onmessage = (event) => {
     const message = event.data;
 
     if (message.type === 'load') {
+        // A seeded Math.random (mulberry32), so games can be replayed exactly.
+        let state = message.seed >>> 0;
+        Math.random = function () {
+            state = (state + 0x6D2B79F5) >>> 0;
+            let t = state;
+            t = Math.imul(t ^ (t >>> 15), t | 1);
+            t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+
         let error = null;
         try {
             // Indirect eval runs the code in the worker's global scope.

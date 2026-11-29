@@ -14,7 +14,6 @@ class Scanner extends Item {
         this.stats.worth = 10;
         this.stats.bulk = 3;
         this.stats.scanRange = 4;
-        this.stats.scanTime = 8;
     }
 }
 class Blaster extends Item {

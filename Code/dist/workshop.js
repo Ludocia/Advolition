@@ -247,7 +247,7 @@ new MyRobot();
             openReview(i, true);
         };
         // Reviewing and editing
-        reviewButton.onclick = () => openReview(i, review.hidden);
+        reviewButton.onclick = () => openReview(i, !!review.hidden);
         apply.onclick = () => applyEdits(i);
         // Saving
         saveCard.onclick = () => saveAsCard(i);

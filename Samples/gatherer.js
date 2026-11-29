@@ -4,6 +4,7 @@
 //   fights back when shot, and always makes it home before time runs out.
 // @designer Advolition samples
 // @version 1.1
+// @colour red
 //
 // What it does, in order of priority each turn:
 //   1. Equips its gear (Scanner, Armor, Blaster).

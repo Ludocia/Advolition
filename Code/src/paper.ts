@@ -13,7 +13,7 @@ class Paper {
     constructor(lineSpacing: number) {
         this.canvas = document.getElementById('canvas') as HTMLCanvasElement;       
         this.image = document.getElementById('sprites') as HTMLCanvasElement;
-        this.CANVAS_HEIGHT = this.canvas.height = 1080;
+        this.CANVAS_HEIGHT = this.canvas.height = 1090;
         this.CANVAS_WIDTH = this.canvas.width = 1500;
         this.ctx = this.canvas.getContext('2d') as unknown as CanvasRenderingContext2D;
         this.lineSpacing = lineSpacing;
@@ -122,6 +122,22 @@ class Paper {
         this.ctx.globalAlpha = alpha;
         this.ctx.drawImage(this.image, s * sprite.x, s * sprite.y, s, s, left, top, size, size);
         this.ctx.globalAlpha = 1.0;
+    }
+
+    // Draws a line of text made of differently coloured parts, shortened with
+    // "…" if it is wider than maxWidth.
+    drawParts(x: number, y: number, parts: { text: string, rgb: number[] }[], maxWidth: number, font: string = '12px Arial', alpha: number = 1) {
+        this.ctx.font = font;
+        let room = maxWidth;
+        for(const part of parts) {
+            if(room <= 0) break;
+            const text = this.fitText(part.text, room);
+            this.drawText(x, y, text, part.rgb, 'left', font, alpha);
+            const width = this.ctx.measureText(text).width;
+            x += width;
+            room -= width;
+            if(text !== part.text) break;
+        }
     }
 
     drawText(x: number, y: number, text: string, rgb: number[], align: CanvasTextAlign = 'left', font: string = '12px Arial', alpha: number = 1) {

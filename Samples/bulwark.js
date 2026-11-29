@@ -3,6 +3,7 @@
 // @description Builds a fortress: stacks Armor and shields, works only close to home, and stands guard on its nest whenever another robot comes near.
 // @designer Advolition samples
 // @version 1.0
+// @colour teal
 //
 // What it does:
 //   1. Keeps Scanner and Blaster equipped, and fills its other two gear slots

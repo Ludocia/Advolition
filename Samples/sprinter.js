@@ -3,6 +3,7 @@
 // @description Travels light: banks its Blaster and Armor at home on the first turns, so it moves almost twice as fast, then dashes out for light, valuable items and away from other robots.
 // @designer Advolition samples
 // @version 1.0
+// @colour sky
 //
 // What it does:
 //   1. Keeps only its Scanner. It drops the Blaster and Armor on its nest,

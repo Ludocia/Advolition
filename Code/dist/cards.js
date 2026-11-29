@@ -348,8 +348,28 @@ var Cards;
         return h >>> 0;
     }
     const hsl = (h, s, l) => `hsl(${h},${s}%,${l}%)`;
-    /** The card's colour (its hue, 0-359), which is derived from the code. */
-    Cards.hueOf = (code) => hashString(code) % 360;
+    /**
+     * The card colours: hues spaced so that each looks different (an evenly
+     * spread hue would come out green far too often, because a wide band of
+     * hues all looks green).
+     */
+    Cards.COLOURS = {
+        red: 0, vermilion: 18, orange: 34, gold: 50, lime: 85, green: 135, teal: 172,
+        cyan: 192, sky: 210, blue: 232, indigo: 255, violet: 278, magenta: 305, pink: 332,
+    };
+    /**
+     * The card's colour (its hue, 0-359): the one named by the code's
+     * "// @colour" field, or else one picked from the code.
+     */
+    function hueOf(code) {
+        const fields = describe(code).fields;
+        const named = (fields.colour || fields.color || "").trim().toLowerCase();
+        if (Object.prototype.hasOwnProperty.call(Cards.COLOURS, named))
+            return Cards.COLOURS[named];
+        const hues = Object.values(Cards.COLOURS);
+        return hues[hashString(code) % hues.length];
+    }
+    Cards.hueOf = hueOf;
     // An RGB colour of exactly the given luma, in the card's hue.
     function stripColour(hue, luma) {
         const c = document.createElement('canvas').getContext('2d');
@@ -506,7 +526,7 @@ var Cards;
         canvas.width = Cards.WIDTH;
         canvas.height = Cards.HEIGHT;
         const info = describe(code);
-        const seed = hashString(code), hue = seed % 360;
+        const seed = hashString(code), hue = hueOf(code);
         const cardID = crc32(new TextEncoder().encode(code)).toString(16).toUpperCase().padStart(8, '0');
         ctx.fillStyle = '#000';
         ctx.fillRect(0, 0, Cards.WIDTH, Cards.HEIGHT);
