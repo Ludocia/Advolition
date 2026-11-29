@@ -200,7 +200,7 @@ Scores are shown live in each robot's panel. When time runs out, the winner (or 
 
 Starting positions are fair. Each nest is in the middle of its own quarter's home room, and every quarter has the same amount of open ground and the same starting loot (see "The dungeon"). Two robots get opposite quarters, and three get three of the four. (On an ordinary dungeon, the nests are placed as far apart as possible, out of each other's line of sight.) They're then handed out to the robots in random order, so no seat gets a better spot.
 
-**Freshly banked items are locked.** An item put down on a nest can only be taken by the nest's owner for the next 200 ticks. After that, anyone standing on the nest can take it (a raid). This stops loot from bouncing straight back and forth between rival nests. Picking an item up and putting it down again starts its 200 ticks over.
+**Freshly banked items are locked.** An item put down on a nest can only be taken by the nest's owner for the next 600 ticks. After that, anyone standing on the nest can take it (a raid). This stops loot from bouncing straight back and forth between rival nests. Picking an item up and putting it down again starts its 600 ticks over.
 
 ## What changed for robot programs
 Rule changes sometimes change the data your program gets. Robots saved as cards keep their old code, so check this list if a robot that used to work starts logging program errors.
@@ -210,7 +210,7 @@ Rule changes sometimes change the data your program gets. Robots saved as cards 
 - **A failed `Take` updates your `itemMap`** for your own tile, as a successful one does.
 - **Respawning pushes squatters off.** A robot standing on another robot's nest when that robot respawns is pushed to the nearest free tile.
 - **`lastHit.from` can be `null`.** It is only given when the attacker was within your scan range. Check it before using it (`if (hit.from) ...`). The new **`lastHit.direction`** always says roughly which way the shot came from.
-- **Freshly banked items are locked.** For 200 ticks after an item is put down on a nest, only the nest's owner can take it. A `Take` of such an item fails with `<item> was banked too recently`, and the item's `lockedUntil` says when it unlocks.
+- **Freshly banked items are locked.** For 600 ticks after an item is put down on a nest, only the nest's owner can take it. A `Take` of such an item fails with `<item> was banked too recently`, and the item's `lockedUntil` says when it unlocks.
 - **Choosing a copy.** `Take`, `Drop`, `Equip` and `Unequip` take an optional index to pick which copy of an item to use, such as `new Equip('Armor', 2)`.
 - **Repeatable randomness.** `Math.random` in a robot's program is seeded from the game, so the same game seed (for example a test-bench battle with **Same maps** ticked) plays out the same way every time.
 - **Nests are locked while their owner is destroyed.** A `Take` there fails with `nest is locked while its owner is destroyed`.
@@ -270,7 +270,7 @@ A program's `run` method returns one of these:
 | ------ | ------------ |
 | `new Move(target)` | Moves one step toward the `target` Vector. If the next tile isn't passable or another robot is standing on it, the robot stays put, unless that robot is stepping into its tile, or the tile is the moving robot's own nest, in which case they swap places. |
 | `new Scan()` | Updates the robot's map within its scan range. Walls and doors block line of sight. |
-| `new Take(itemName, index?)` | Picks up the named item from the robot's tile, if it has room. If there are several, it takes the most valuable one it may take. Items on the nest of a destroyed robot can't be taken until it respawns, and items put down on a nest in the last 200 ticks can only be taken by its owner. |
+| `new Take(itemName, index?)` | Picks up the named item from the robot's tile, if it has room. If there are several, it takes the most valuable one it may take. Items on the nest of a destroyed robot can't be taken until it respawns, and items put down on a nest in the last 600 ticks can only be taken by its owner. |
 | `new Drop(itemName, index?)` | Drops the named item onto the robot's tile. |
 | `new Equip(itemName, index?)` | Equips the named item. If this goes over the limit of 4, the item equipped longest ago is unequipped. |
 | `new Unequip(itemName, index?)` | Unequips the named item. |
@@ -374,7 +374,7 @@ Arrays indexed by element use 0 = Kinetic, 1 = Thermal, 2 = ElectroMagnetic.
 | `stats` | Stats | What the item adds when equipped. |
 | `isEquipped` | boolean | True if the item is equipped. |
 | `isTreasure` | boolean | True for treasure, which does nothing but is worth a lot. |
-| `lockedUntil` | number or missing | Only on items lying on a nest, put down in the last 200 ticks: until `gameTime` falls to this value, only the nest's owner can take the item. |
+| `lockedUntil` | number or missing | Only on items lying on a nest, put down in the last 600 ticks: until `gameTime` falls to this value, only the nest's owner can take the item. |
 
 ### Tile
 | Field | Type | Description |
@@ -401,7 +401,7 @@ The late-game and combat settings are on `WorldData` in `Code/src/hardware.ts`:
 | `quarterRoomChance` | 0.35 | The chance that each new part of a quarter is a room rather than a corridor. |
 | `quarterNestSpacing` | 12 | The fewest steps between nests. |
 | `quarterBalance` | 4 | How much (in steps) the nests' average walking distances to each other may differ. |
-| `freshBankLock` | 200 | Ticks after an item is put down on a nest during which only the nest's owner can take it. 0 turns this off. |
+| `freshBankLock` | 600 | Ticks after an item is put down on a nest during which only the nest's owner can take it. 0 turns this off. |
 | `nestRepairInterval` | 15 | Ticks per point of armor repaired, per Armor item, on the nest. 0 turns repair off. |
 | `emSlowPerDamage` | 1 | Ticks each point of ElectroMagnetic damage adds to the target's current action (once per action). |
 

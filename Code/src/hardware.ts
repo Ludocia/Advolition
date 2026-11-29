@@ -208,7 +208,7 @@ class WorldData {
     // An item put down on a nest can't be taken by anyone but the nest's
     // owner for this many ticks, so banked loot doesn't bounce straight back
     // and forth between rival nests. 0 turns this off.
-    freshBankLock = 200;
+    freshBankLock = 600;
 
     // Each point of ElectroMagnetic damage delays the target's current action
     // by this many ticks. Each action can only be slowed once, so repeated EM
