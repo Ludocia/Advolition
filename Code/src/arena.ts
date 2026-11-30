@@ -32,82 +32,149 @@ class Arena {
         }
     }
 
-    // True when the map was made symmetric (see generateSymmetricMap).
-    isSymmetric = false;
+    // On a quarter map (see generateQuarterMap), the spot for a nest in the
+    // middle of each quarter's home room. Empty on an ordinary map.
+    nestSpots: Vector[] = [];
 
     generateMap() {
-        if(this.world.symmetricMaps && this.generateSymmetricMap()) return;
+        if(this.world.quarterMaps && this.generateQuarterMap()) return;
         this.generateRandomMap();
     }
 
-    // The four mirror images of a tile: itself, flipped left-right, flipped
-    // top-bottom, and both (turned half way round).
-    mirrors(pos: Vector) {
-        const fx = this.world.size.x - 1 - pos.x, fy = this.world.size.y - 1 - pos.y;
-        return [new Vector(pos.x, pos.y), new Vector(fx, pos.y), new Vector(pos.x, fy), new Vector(fx, fy)];
-    }
-
     /**
-     * A map that is the same seen from every corner, so that no nest can start
-     * in a better spot than another. It takes the top-left quarter of a
-     * normal dungeon and mirrors it left-right and top-bottom. Only the
-     * largest connected area is kept. Starting items are placed in mirrored
-     * sets of four. Only maps with about as much open ground as a normal map
-     * (symmetricFloor), and room for nests symmetricNestSpacing steps apart,
-     * are used. Returns false (leaving the map to be made the normal way) if
-     * none turns up in 100 tries.
+     * A dungeon built a quarter at a time, so that every robot starts in a
+     * home of its own and no quarter is much better than another:
+     * - Each quarter has a 5x5 home room, placed at random, with a nest spot
+     *   in its middle (so a robot sitting on its nest never blocks a way through).
+     * - Corridors and rooms grow out from the home room at random until the
+     *   quarter has quarterFloor open tiles. Every quarter gets the same amount.
+     * - Corridors across the middle lines join each quarter to its two
+     *   neighbours, so the whole dungeon is connected, with a loop through
+     *   all four quarters.
+     * - Starting items come in sets of four: the same item in each quarter.
+     * The quarters aren't copies of each other, so seeing one tells a robot
+     * nothing about the others. Returns false (leaving the map to be made
+     * the normal way) if no good map turns up in 100 tries.
      */
-    generateSymmetricMap() {
+    generateQuarterMap() {
         const size = this.world.size;
-        const midX = Math.floor((size.x - 1) / 2), midY = Math.floor((size.y - 1) / 2);
-        for(let attempt = 0; attempt < 100; attempt++) {
-            // A normal dungeon (dug to symmetricDugPercentage).
-            let sketch: string[][] = [];
-            for(let i = 0; i < size.x; i++) sketch[i] = new Array(size.y).fill('#');
-            let digger = new Digger(size.x, size.y, { dugPercentage: this.world.symmetricDugPercentage });
-            digger.create((x: number, y: number, wall: number) => { sketch[x][y] = wall ? '#' : '.'; });
-            digger.getRooms().forEach(room => room.getDoors((x: number, y: number) => { sketch[x][y] = '+'; }));
+        const midX = Math.floor(size.x / 2), midY = Math.floor(size.y / 2);
+        // The quarters' insides: [left, top, right, bottom], inclusive.
+        const quarters = [[1, 1, midX - 1, midY - 1], [midX + 1, 1, size.x - 2, midY - 1],
+                          [1, midY + 1, midX - 1, size.y - 2], [midX + 1, midY + 1, size.x - 2, size.y - 2]];
+        const inside = (q: number[], x: number, y: number) => x >= q[0] && x <= q[2] && y >= q[1] && y <= q[3];
 
-            // Mirror its top-left quarter (including the middle row and column).
+        for(let attempt = 0; attempt < 100; attempt++) {
             let map: string[][] = [];
-            for(let i = 0; i < size.x; i++) {
-                map[i] = [];
-                for(let j = 0; j < size.y; j++) map[i][j] = sketch[Math.min(i, size.x - 1 - i)][Math.min(j, size.y - 1 - j)];
+            for(let i = 0; i < size.x; i++) map[i] = new Array(size.y).fill('#');
+            let room: boolean[][] = [];
+            for(let i = 0; i < size.x; i++) room[i] = new Array(size.y).fill(false);
+            const open = (x: number, y: number) => x >= 0 && y >= 0 && x < size.x && y < size.y && map[x][y] != '#';
+            const dig = (x: number, y: number, isRoom: boolean) => { map[x][y] = '.'; room[x][y] = isRoom; };
+            let spots: Vector[] = [];
+
+            for(const q of quarters) {
+                // The home room, with the nest spot in its middle, in the outer
+                // half of the quarter (away from the middle of the map).
+                const left = q[0] == 1, top = q[1] == 1;
+                const cx = left ? rng.getUniformInt(q[0] + 2, q[0] + 5) : rng.getUniformInt(q[2] - 5, q[2] - 2);
+                const cy = top ? rng.getUniformInt(q[1] + 2, q[1] + 5) : rng.getUniformInt(q[3] - 5, q[3] - 2);
+                for(let x = cx - 2; x <= cx + 2; x++) for(let y = cy - 2; y <= cy + 2; y++) dig(x, y, true);
+                spots.push(new Vector(cx, cy));
+
+                // Grow corridors and rooms out of what's dug, until the quarter
+                // has its share of open ground.
+                let dug = 25;
+                for(let tries = 0; tries < 2000 && dug < this.world.quarterFloor; tries++) {
+                    // A wall next to exactly one open tile, to dig through.
+                    const wx = rng.getUniformInt(q[0], q[2]), wy = rng.getUniformInt(q[1], q[3]);
+                    if(map[wx][wy] != '#') continue;
+                    const sides = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => open(wx - dx, wy - dy));
+                    if(sides.length != 1) continue;
+                    const [dx, dy] = sides[0];
+                    const fromRoom = room[wx - dx][wy - dy];
+
+                    // What to dig beyond it: a corridor, or a room.
+                    let tiles: number[][] = [];
+                    let isRoom = rng.getUniform() < this.world.quarterRoomChance;
+                    if(isRoom) {
+                        const w = rng.getUniformInt(3, 5), h = rng.getUniformInt(3, 4);
+                        // The room's side across from the wall, lined up so the wall is beside it.
+                        const along = dx != 0 ? h : w, shift = rng.getUniformInt(0, along - 1);
+                        for(let i = 0; i < (dx != 0 ? w : h); i++) {
+                            for(let j = 0; j < along; j++) {
+                                const x = dx != 0 ? wx + dx * (i + 1) : wx - shift + j;
+                                const y = dx != 0 ? wy - shift + j : wy + dy * (i + 1);
+                                tiles.push([x, y]);
+                            }
+                        }
+                    } else {
+                        const length = rng.getUniformInt(2, 6);
+                        for(let i = 1; i <= length; i++) tiles.push([wx + dx * i, wy + dy * i]);
+                    }
+
+                    // It must stay inside the quarter, and only touch open
+                    // ground through the wall being dug.
+                    const ok = tiles.every(([x, y]) => {
+                        if(!inside(q, x, y)) return false;
+                        for(let ox = -1; ox <= 1; ox++) for(let oy = -1; oy <= 1; oy++) {
+                            const nx = x + ox, ny = y + oy;
+                            if((nx == wx && ny == wy) || !open(nx, ny)) continue;
+                            if(!tiles.some(([tx, ty]) => tx == nx && ty == ny)) return false;
+                        }
+                        return true;
+                    });
+                    if(!ok) continue;
+                    if(dug + tiles.length + 1 > this.world.quarterFloor + 6) continue;
+
+                    tiles.forEach(([x, y]) => dig(x, y, isRoom));
+                    dig(wx, wy, false);
+                    // A doorway where a corridor meets a room.
+                    if(isRoom || fromRoom) map[wx][wy] = '+';
+                    dug += tiles.length + 1;
+                }
             }
 
-            // Keep only the largest connected area (all four quarters must be in it).
-            let area: number[][] = [];
-            for(let i = 0; i < size.x; i++) area[i] = new Array(size.y).fill(-1);
-            let sizes: number[] = [];
-            for(let i = 0; i < size.x; i++) {
-                for(let j = 0; j < size.y; j++) {
-                    if(map[i][j] == '#' || area[i][j] >= 0) continue;
-                    let id = sizes.length, queue = [[i, j]];
-                    area[i][j] = id;
-                    for(let k = 0; k < queue.length; k++) {
-                        let [x, y] = queue[k];
-                        for(let dx = -1; dx <= 1; dx++) for(let dy = -1; dy <= 1; dy++) {
-                            let nx = x + dx, ny = y + dy;
-                            if(nx < 0 || ny < 0 || nx >= size.x || ny >= size.y || map[nx][ny] == '#' || area[nx][ny] >= 0) continue;
-                            area[nx][ny] = id;
-                            queue.push([nx, ny]);
+            // Join each quarter to its neighbours with a straight corridor
+            // across the middle line, at the crossing that needs the shortest one.
+            const links: [number, number, boolean][] = [[0, 1, true], [2, 3, true], [0, 2, false], [1, 3, false]];
+            let joined = true;
+            for(const [a, b, across] of links) {
+                let best: number[][] | null = null;
+                const qa = quarters[a];
+                const from = across ? qa[1] : qa[0], to = across ? qa[3] : qa[2];
+                for(let k = from; k <= to; k++) {
+                    // Walk out from the middle line both ways until open ground.
+                    let path: number[][] = [[across ? midX : k, across ? k : midY]], reached = 0;
+                    for(const dir of [-1, 1]) {
+                        for(let step = 1; step < size.x; step++) {
+                            const x = across ? midX + dir * step : k, y = across ? k : midY + dir * step;
+                            if(x <= 0 || y <= 0 || x >= size.x - 1 || y >= size.y - 1) break;
+                            if(open(x, y)) { reached++; break; }
+                            path.push([x, y]);
                         }
                     }
-                    sizes.push(queue.length);
+                    if(reached == 2 && (!best || path.length < best.length)) best = path;
+                }
+                if(!best) { joined = false; break; }
+                best.forEach(([x, y]) => dig(x, y, false));
+            }
+            if(!joined) continue;
+
+            // Every open tile must be reachable from every other.
+            let floor = 0, start: number[] | null = null;
+            for(let i = 0; i < size.x; i++) for(let j = 0; j < size.y; j++) if(map[i][j] != '#') { floor++; start = start || [i, j]; }
+            let seen = new Set<string>([`${start![0]},${start![1]}`]), queue = [start!];
+            for(let k = 0; k < queue.length; k++) {
+                const [x, y] = queue[k];
+                for(let ox = -1; ox <= 1; ox++) for(let oy = -1; oy <= 1; oy++) {
+                    const nx = x + ox, ny = y + oy, key = `${nx},${ny}`;
+                    if(!open(nx, ny) || seen.has(key)) continue;
+                    seen.add(key);
+                    queue.push([nx, ny]);
                 }
             }
-            if(sizes.length == 0) continue;
-            let biggest = sizes.indexOf(Math.max(...sizes));
-            if(sizes[biggest] < this.world.symmetricFloor[0] || sizes[biggest] > this.world.symmetricFloor[1]) continue;
-            for(let i = 0; i < size.x; i++) for(let j = 0; j < size.y; j++) if(area[i][j] != biggest) map[i][j] = '#';
-            // (If two areas tie for largest, the one kept may not be symmetric.)
-            let symmetric = true;
-            for(let i = 0; i < size.x && symmetric; i++) {
-                for(let j = 0; j < size.y && symmetric; j++) {
-                    if(this.mirrors(new Vector(i, j)).some(m => map[m.x][m.y] != map[i][j])) symmetric = false;
-                }
-            }
-            if(!symmetric) continue;
+            if(seen.size != floor) continue;
 
             for(let i = 0; i < size.x; i++) {
                 for(let j = 0; j < size.y; j++) {
@@ -117,42 +184,38 @@ class Arena {
                 }
             }
 
-            // There must be room for nests: a floor tile off the middle lines
-            // whose mirror images can't see it and are all at least
-            // symmetricNestSpacing steps away.
-            let spots = new Set<string>(), others = 0;
-            for(let i = 1; i < midX; i++) {
-                for(let j = 1; j < midY; j++) {
-                    if(map[i][j] != '.') continue;
-                    if(this.isNestSpot(new Vector(i, j))) spots.add(`${i},${j}`);
-                    else others++;
-                }
-            }
-            if(spots.size == 0) continue;
-            this.isSymmetric = true;
+            // No nest spot may be in sight of another, or closer to one than
+            // quarterNestSpacing steps. And each must be about as far from the
+            // others, on average, as the rest are (within quarterBalance steps).
+            const range = size.x + size.y;
+            if(spots.some((s, i) => {
+                const visible = this.fov.compute(s.x, s.y, range, this.mask);
+                return spots.some((t, j) => j != i && visible[t.x][t.y] > 0);
+            })) continue;
+            const apart = spots.map(s => {
+                const distance = this.walkingDistances(s);
+                return spots.map(t => distance[t.x][t.y]);
+            });
+            if(apart.some(row => row.some(d => d > 0 && d < this.world.quarterNestSpacing))) continue;
+            const average = apart.map(row => row.reduce((sum, d) => sum + d, 0) / (spots.length - 1));
+            if(Math.max(...average) - Math.min(...average) > this.world.quarterBalance) continue;
+            this.nestSpots = spots;
 
-            // Starting items, in mirrored sets of four (the same item in each).
-            let sets = Math.round(this.world.startingItems / 4);
+            // Starting items: the same item in each quarter, outside the home rooms.
+            const sets = Math.round(this.world.startingItems / 4);
+            const away = (x: number, y: number) => spots.every(s => Math.abs(s.x - x) > 2 || Math.abs(s.y - y) > 2);
             for(let k = 0; k < sets; k++) {
-                // (Not on a spot a nest could go, if there's anywhere else.)
-                let pos = this.spawnItem(0, (x, y) => x < midX && y < midY && (others == 0 || !spots.has(`${x},${y}`)));
-                let item = this.itemMap[pos.x][pos.y][this.itemMap[pos.x][pos.y].length - 1];
-                this.mirrors(pos).slice(1).forEach(m => this.itemMap[m.x][m.y].push(structuredClone(item)));
+                let item: Item | null = null;
+                quarters.forEach(q => {
+                    const pos = this.spawnItem(0, (x, y) => inside(q, x, y) && away(x, y));
+                    const pile = this.itemMap[pos.x][pos.y];
+                    if(item) pile[pile.length - 1] = structuredClone(item);
+                    else item = pile[pile.length - 1];
+                });
             }
             return true;
         }
         return false;
-    }
-
-    // Whether a tile is a good spot for the first nest on a symmetric map:
-    // its mirror images can't see it, and are at least symmetricNestSpacing
-    // steps away.
-    isNestSpot(pos: Vector) {
-        let images = this.mirrors(pos).slice(1);
-        let visible = this.fov.compute(pos.x, pos.y, this.world.size.x + this.world.size.y, this.mask);
-        if(images.some(m => visible[m.x][m.y] > 0)) return false;
-        let distance = this.walkingDistances(pos);
-        return images.every(m => distance[m.x][m.y] >= this.world.symmetricNestSpacing && distance[m.x][m.y] < Infinity);
     }
 
     generateRandomMap() {
@@ -263,23 +326,24 @@ class Arena {
      * randomly started layouts, it keeps the one whose two closest nests are
      * farthest apart.
      *
-     * On a symmetric map (with up to four robots), the nests are mirror
-     * images of each other instead: see placeSymmetricNests.
+     * On a quarter map (with up to four robots), each nest is in the middle
+     * of a quarter's home room instead: see placeQuarterNests.
      */
     placeNests() {
-        if(this.isSymmetric && this.robots.length <= 4 && this.placeSymmetricNests()) return;
-        this.placeRandomNests();
+        if(this.nestSpots.length > 0 && this.robots.length <= this.nestSpots.length) this.placeQuarterNests();
+        else this.placeRandomNests();
     }
 
+    // The quarters whose nest spots are used, for each number of robots:
+    // two robots get opposite quarters. Chosen once per map, at random.
+    quarterOrder: number[] = [];
+
     /**
-     * On a symmetric map, the nests are mirror images of one tile, so every
-     * robot starts in exactly the same position relative to the map and to
-     * the other nests. Two robots get opposite corners; three get three of
-     * the four corners (then the spacing is only equal on some tiles, which
-     * are preferred). Of the tiles whose images can't see each other, it
-     * picks one of those that keep the nests farthest apart.
+     * On a quarter map, each robot's nest is the middle of its own quarter's
+     * home room. Two robots get opposite quarters; three get three of the
+     * four. Which quarters are used, and which robot gets which, is random.
      */
-    placeSymmetricNests() {
+    placeQuarterNests() {
         const nestTile = this.world.tiles.findLastIndex(d => d.key === '@');
         const floorTile = this.world.tiles.findLastIndex(d => d.key === '.');
         this.robots.forEach((robot, i) => {
@@ -287,29 +351,13 @@ class Arena {
             if(this.robotMap[robot.pos.x][robot.pos.y] == i) this.robotMap[robot.pos.x][robot.pos.y] = -1;
         });
 
-        const midX = Math.floor((this.world.size.x - 1) / 2), midY = Math.floor((this.world.size.y - 1) / 2);
-        const pick = [[0], [0, 3], [0, 1, 2], [0, 1, 2, 3]][Math.max(0, this.robots.length - 1)];
-        let options: { nests: Vector[], closest: number, uneven: number }[] = [];
-        for(let x = 1; x < midX; x++) {
-            for(let y = 1; y < midY; y++) {
-                if(this.tileMap[x][y] != floorTile || !this.isNestSpot(new Vector(x, y))) continue;
-                let nests = pick.map(k => this.mirrors(new Vector(x, y))[k]);
-                if(nests.some(n => this.itemMap[n.x][n.y].length > 0)) continue;
-                // With three robots (three corners of four), one nest can end up
-                // closer to the others than the rest: measure how uneven it is.
-                let distance = nests.map(n => this.walkingDistances(n));
-                let apart = nests.map((n, a) => nests.reduce((sum, m) => sum + Math.min(distance[a][m.x][m.y], 1000), 0));
-                let closest = Math.min(1000, ...nests.slice(1).map(n => distance[0][n.x][n.y]));
-                options.push({ nests, closest, uneven: Math.max(...apart) - Math.min(...apart) });
-            }
+        if(this.quarterOrder.length == 0) {
+            let first = rng.getUniformInt(0, 3);
+            let rest = [0, 1, 2, 3].filter(q => q != first && q != 3 - first);
+            if(rng.getUniform() < 0.5) rest.reverse();
+            this.quarterOrder = [first, 3 - first, ...rest];   // the second is the opposite quarter
         }
-        if(options.length == 0) return false;
-        // The most even spacing, then among those one of the farthest apart.
-        const evenest = Math.min(...options.map(o => o.uneven));
-        options = options.filter(o => o.uneven == evenest);
-        const farthest = Math.max(...options.map(o => o.closest));
-        options = options.filter(o => o.closest >= 0.9 * farthest);
-        let nests = options[rng.getUniformInt(0, options.length - 1)].nests;
+        let nests = this.quarterOrder.slice(0, this.robots.length).map(q => this.nestSpots[q]);
 
         // Hand the nests out in a random order.
         for(let i = nests.length - 1; i > 0; i--) {
@@ -322,7 +370,6 @@ class Arena {
             this.tileMap[nests[i].x][nests[i].y] = nestTile;
             this.robotMap[nests[i].x][nests[i].y] = i;
         });
-        return true;
     }
 
     placeRandomNests() {

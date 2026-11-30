@@ -1,5 +1,9 @@
 // A line in the spectator feed: a kill or a raid.
-type FeedEvent = { time: number, text: string, rgb: number[], parts?: { text: string, rgb: number[] }[], raid?: { raider: number, owner: number, items: number, worth: number } };
+type FeedEvent = { time: number, text: string, rgb: number[], parts?: { text: string, rgb: number[] }[], raid?: { raider: number, owner: number, items: number, worth: number, flash: MapEffect } };
+
+// A shot or raid shown on the spectator map for a while: `time` is when it
+// happened (gameTime) and `drawn` how many frames have shown it.
+type MapEffect = { time: number, drawn: number };
 
 class Game {
     gameTime: number;
@@ -512,13 +516,76 @@ class Game {
         } else {
             this.addToFeed('', this.colourOf(raiderID));
             last = this.events_feed[this.events_feed.length - 1];
-            last.raid = { raider: raiderID, owner: ownerID, items: 1, worth: worth };
+            let flash = { pos: new Vector(owner.nest.x, owner.nest.y), rgb: this.colourOf(raiderID), text: '', time: this.gameTime, drawn: 0 };
+            last.raid = { raider: raiderID, owner: ownerID, items: 1, worth: worth, flash: flash };
         }
-        let r = last.raid;
+        let r = last.raid!;
         let details = ` (${r.items} item${r.items > 1 ? 's' : ''}, worth ${r.worth})`;
         last.text = `${raider.name} raided ${owner.name}'s nest${details}`;
         last.parts = this.feedParts(raiderID, ' raided ', ownerID, `'s nest${details}`);
-        this.flashes.push({ pos: new Vector(owner.nest.x, owner.nest.y), rgb: this.colourOf(raiderID), text: `−${worth}`, time: this.gameTime, drawn: 0 });
+
+        // One flash per raid, showing the total taken so far, restarted by each item.
+        let flash = r.flash as { pos: Vector, rgb: number[], text: string, time: number, drawn: number };
+        flash.text = `−${r.worth}`;
+        flash.time = this.gameTime;
+        flash.drawn = 0;
+        this.flashes = this.flashes.filter(f => f !== flash && this.isRecent(f, Game.flashLife));
+        this.flashes.push(flash);
+    }
+
+    // Reports a big bank in the feed and on the map: items put down on a
+    // robot's own nest within 200 ticks of each other are added up, and once
+    // they come to bigBankWorth or more (or include treasure), the bank is
+    // announced, such as "Pirate banked a Dragon Egg (+180)".
+    banks: { time: number, items: Item[], line: FeedEvent | null, flash: { pos: Vector, rgb: number[], text: string, time: number, drawn: number } }[] = [];
+    static bigBankWorth = 50;
+
+    addBankToFeed(robotID: number, item: Item) {
+        let robot = this.arena.robots[robotID];
+        let bank = this.banks[robotID];
+        if(!bank || bank.time - this.gameTime > 200) {
+            bank = this.banks[robotID] = { time: this.gameTime, items: [], line: null,
+                flash: { pos: new Vector(robot.nest.x, robot.nest.y), rgb: this.colourOf(robotID), text: '', time: 0, drawn: 0 } };
+        }
+        bank.time = this.gameTime;
+        bank.items.push(item);
+        let worth = bank.items.reduce((sum, i) => sum + i.stats.worth, 0);
+        if(!bank.line && worth < Game.bigBankWorth && !bank.items.some(i => i.isTreasure)) return;
+        if(worth <= 0) return;
+
+        let treasure = bank.items.filter(i => i.isTreasure);
+        const a = (name: string) => (/^[AEIOU]/.test(name) ? 'an ' : 'a ') + name;
+        let what = bank.items.length == 1 ? a(item.name)
+                 : treasure.length == 1 ? `${a(treasure[0].name)} and ${bank.items.length - 1} more`
+                 : `${bank.items.length} items`;
+        let text = `${robot.name} banked ${what} (+${worth})`;
+        if(!bank.line) {
+            this.addToFeed(text, this.colourOf(robotID));
+            bank.line = this.events_feed[this.events_feed.length - 1];
+        }
+        bank.line.text = text;
+        bank.line.time = this.gameTime;
+        bank.line.parts = [{ text: robot.name, rgb: this.colourOf(robotID) }, { text: ` banked ${what} (+${worth})`, rgb: [180, 180, 180] }];
+        bank.flash.text = `+${worth}`;
+        bank.flash.time = this.gameTime;
+        bank.flash.drawn = 0;
+        let flash = bank.flash;
+        this.flashes = this.flashes.filter(f => f !== flash && this.isRecent(f, Game.flashLife));
+        this.flashes.push(flash);
+    }
+
+    // How long shots and raid flashes stay on the spectator map, in ticks.
+    static shotLife = 60;
+    static flashLife = 120;
+
+    // Whether a shot or flash should still be on the map. It is shown for its
+    // life in ticks. At high speed one frame can cover many ticks, so it is
+    // also shown for at least 3 frames, but never once it is more than 2
+    // lives old: after a stretch played without drawing (Skip to next event,
+    // the test bench), old effects don't all reappear at once.
+    isRecent(effect: MapEffect, life: number) {
+        const age = effect.time - this.gameTime;
+        return age < life || (effect.drawn < 3 && age < 2 * life);
     }
 
     /**
@@ -557,9 +624,9 @@ class Game {
 
         // Shots from the last 60 ticks, fading out. At high speed a frame can
         // cover many ticks, so every shot is also shown for at least 3 frames.
-        const shotLife = 60;
-        const shotAlpha = (shot: { time: number, drawn: number }) => Math.max(1 - (shot.time - this.gameTime) / shotLife, shot.drawn < 3 ? 0.7 : 0);
-        this.shots = this.shots.filter(shot => shot.time - this.gameTime < shotLife || shot.drawn < 3);
+        const shotLife = Game.shotLife;
+        const shotAlpha = (shot: MapEffect) => Math.max(1 - (shot.time - this.gameTime) / shotLife, shot.drawn < 3 ? 0.7 : 0);
+        this.shots = this.shots.filter(shot => this.isRecent(shot, shotLife));
         this.shots.forEach(shot => {
             this.paper.drawLine(left + (shot.from.x + 0.5) * tile, top + (shot.from.y + 0.5) * tile,
                                 left + (shot.to.x + 0.5) * tile, top + (shot.to.y + 0.5) * tile, shot.rgb, shotAlpha(shot), 2);
@@ -578,8 +645,8 @@ class Game {
 
         // Raids: the raided nest flashes in the raider's colour, with the worth
         // taken floating up from it. Like shots, each is shown for at least 3 frames.
-        const flashLife = 120;
-        this.flashes = this.flashes.filter(flash => flash.time - this.gameTime < flashLife || flash.drawn < 3);
+        const flashLife = Game.flashLife;
+        this.flashes = this.flashes.filter(flash => this.isRecent(flash, flashLife));
         this.flashes.forEach(flash => {
             const age = Math.min(flash.time - this.gameTime, flashLife) / flashLife;
             const alpha = Math.max(1 - age, flash.drawn < 3 ? 0.8 : 0);
@@ -617,10 +684,10 @@ class Game {
         const chartTop = top + 175, chartHeight = 230;
         this.drawScoreChart(boardLeft, chartTop, boardWidth, chartHeight);
 
-        // The latest kills and raids (the full list is under the canvas).
+        // The latest kills, raids and big banks (the full list is under the canvas).
         const feedTop = chartTop + chartHeight + 25;
         const feedLines = Math.max(1, Math.floor((top + size.y * tile - feedTop - 10) / 18));
-        this.paper.drawText(boardLeft, feedTop, 'Kills and raids (tick, newest first)', [120, 120, 120], 'left', 'bold 13px Arial');
+        this.paper.drawText(boardLeft, feedTop, 'Kills, raids and big banks (tick, newest first)', [120, 120, 120], 'left', 'bold 13px Arial');
         this.events_feed.slice(-feedLines).reverse().forEach((event, k) => {
             const y = feedTop + 22 + k * 18, alpha = k < 4 ? 1 : 0.6;
             const time = `${this.duration - event.time}`;
@@ -758,13 +825,27 @@ class Game {
     }
 
     // Bring destroyed robots back respawnDelay ticks after they died, at their
-    // nest (or the nearest free tile if another robot is on it). They come back
-    // with a fresh, equipped starting kit that is worth 0 points, so destroying
-    // a respawned robot can't be farmed for score, and they are briefly protected.
+    // nest. A robot standing on the nest is pushed off to the nearest free
+    // tile, so it can't grab the nest's items the moment its owner returns.
+    // They come back with a fresh, equipped starting kit that is worth 0
+    // points, so destroying a respawned robot can't be farmed for score, and
+    // they are briefly protected.
     respawnRobots() {
         if(this.world.respawnDelay <= 0) return;
         this.arena.robots.forEach((robot, i) => {
             if(robot.isAlive || this.gameTime > robot.deathTime - this.world.respawnDelay) return;
+
+            let squatterID = this.arena.robotMap[robot.nest.x][robot.nest.y];
+            if(squatterID >= 0 && squatterID != i) {
+                let squatter = this.arena.robots[squatterID];
+                let away = this.freeTileNear(squatter, robot.nest);
+                if(away) {
+                    this.arena.robotMap[robot.nest.x][robot.nest.y] = -1;
+                    squatter.pos = away;
+                    this.arena.robotMap[away.x][away.y] = squatterID;
+                    this.appendToLog(squatter, this.gameTime, `Pushed off ${robot.name}'s nest as it respawns`);
+                }
+            }
 
             let spot = this.freeTileNear(robot, robot.nest);
             if(!spot) return;
@@ -835,15 +916,12 @@ class Game {
         this.events.push(new GameEvent(robotID, action, this.gameTime - delay));
     }
 
-    resolveAttack(action: GameEvent) {
-
-        // Map path to target.
-        let path = this.arena.robots[action.robotID].pos.getPathTo(action.action.target);
-        let targetID = -1;
-        let shotEnd = this.arena.robots[action.robotID].pos;
-
-        // Follow path until it hits something.
-        for(var i = 0; i < path.length; i ++) {
+    // Follows a shot along a path of tiles (from the tile after the
+    // attacker's to the target's) until it hits a robot, a tile that blocks
+    // it, or the path's end.
+    traceShot(attackerID: number, path: Vector[], target: Vector) {
+        let targetID = -1, shotEnd = this.arena.robots[attackerID].pos, blockedBy = '';
+        for(let i = 0; i < path.length; i ++) {
             // Stop at the edge of the map.
             if(path[i].x < 0 || path[i].x >= this.world.size.x || path[i].y < 0 || path[i].y >= this.world.size.y) break;
             shotEnd = path[i];
@@ -854,8 +932,8 @@ class Game {
             // Hit the first robot in the path (other than the attacker). This is
             // checked before the tile, so a robot standing in a doorway can be hit.
             // A spawn-protected robot doesn't stop a shot aimed past it.
-            if(robotID >= 0 && robotID != action.robotID) {
-                const aimedHere = path[i].x == action.action.target.x && path[i].y == action.action.target.y;
+            if(robotID >= 0 && robotID != attackerID) {
+                const aimedHere = path[i].x == target.x && path[i].y == target.y;
                 if(aimedHere || !this.isProtected(this.arena.robots[robotID])) {
                     targetID = robotID;
                     break;
@@ -863,10 +941,36 @@ class Game {
             }
 
             // Otherwise stop if the tile blocks the shot.
-            if(!this.world.tiles[tileID].transparent) break;
+            if(!this.world.tiles[tileID].transparent) {
+                blockedBy = this.world.tiles[tileID].name;
+                break;
+            }
         }
+        return { targetID, shotEnd, blockedBy };
+    }
 
-        // Remember the shot so the spectator view can draw it.
+    resolveAttack(action: GameEvent) {
+
+        // A straight line of tiles can step around a corner one way but not
+        // the other, so if the line toward the target is blocked, the shot
+        // tries the line traced back from the target too. That way a robot can
+        // hit another exactly when the other could hit it.
+        let from = this.arena.robots[action.robotID].pos;
+        let target = new Vector(Math.round(action.action.target.x), Math.round(action.action.target.y));
+        let shot = this.traceShot(action.robotID, from.getPathTo(target), target);
+        if(shot.blockedBy) {
+            // (getPathTo leaves out the tile it starts from, so the line back
+            // drops the attacker's tile and adds the target's.)
+            let back = target.getPathTo(from).reverse().slice(1).concat([target]);
+            let backShot = this.traceShot(action.robotID, back, target);
+            if(!backShot.blockedBy) shot = backShot;
+        }
+        let targetID = shot.targetID;
+        let shotEnd = shot.shotEnd;
+
+        // Remember the shot so the spectator view can draw it (forgetting
+        // ones too old to draw, for games that aren't being drawn).
+        this.shots = this.shots.filter(shot => this.isRecent(shot, Game.shotLife));
         this.shots.push({
             from: new Vector(this.arena.robots[action.robotID].pos.x, this.arena.robots[action.robotID].pos.y),
             to: new Vector(shotEnd.x, shotEnd.y),
@@ -878,8 +982,8 @@ class Game {
 
         // A shot that hits nobody is logged as a miss.
         if(targetID == -1) {
-            this.appendToLog(this.arena.robots[action.robotID], this.gameTime, `Misses its shot at ${new Vector(action.action.target.x, action.action.target.y).print()}`);
-            this.setActionResult(action.robotID, 'attack', 'missed');
+            this.appendToLog(this.arena.robots[action.robotID], this.gameTime, `Misses its shot at ${new Vector(action.action.target.x, action.action.target.y).print()}${shot.blockedBy ? ` (blocked by ${shot.blockedBy})` : ''}`);
+            this.setActionResult(action.robotID, 'attack', shot.blockedBy ? `blocked by ${shot.blockedBy}` : 'missed');
         }
 
         // Inflict damage on robot if there is one in path.
@@ -1217,7 +1321,9 @@ class Game {
         let itemID = this.findItem(robot.items, event.action.item, 'unequipped', event.action.index);
 
         if(itemID >= 0) {
+            let item = robot.items[itemID];
             this.dropItem(robot, itemID);
+            if(robot.pos.isEqualTo(robot.nest)) this.addBankToFeed(event.robotID, item);
             this.setActionResult(event.robotID, 'drop');
         } else {
             this.setActionResult(event.robotID, 'drop', this.missingItem(event.action));
@@ -1236,6 +1342,8 @@ class Game {
                 // Add action to event que.
                 this.events.push(new GameEvent(robotID, action, this.gameTime - delay)); 
             } else {
+                // A robot that tries to take something learns what is really on its tile.
+                this.seeOwnTile(robotID);
                 this.setActionResult(robotID, 'take', choice.reason);
             }
         } else {
@@ -1263,6 +1371,7 @@ class Game {
             this.seeOwnTile(event.robotID);
             this.setActionResult(event.robotID, 'take');
         } else {
+            this.seeOwnTile(event.robotID);
             this.setActionResult(event.robotID, 'take', choice.reason);
         }
 

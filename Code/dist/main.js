@@ -168,7 +168,7 @@ function showFeed(game) {
         const parts = event.parts || [{ text: event.text, rgb: event.rgb }];
         return `<li><span class="tick">${game.duration - event.time}</span> ` +
             parts.map(p => `<span style="color:${colour(p.rgb)}">${escapeHtml(p.text)}</span>`).join('') + '</li>';
-    }).join('') || '<li class="hint">No kills or raids yet.</li>';
+    }).join('') || '<li class="hint">No kills, raids or big banks yet.</li>';
 }
 // ---------------------------------------------------------------------------
 // The test bench: one battle is mostly luck (the map, where the nests are),

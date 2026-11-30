@@ -192,22 +192,23 @@ class WorldData {
     maxShieldBlock = 0.5;
     nestRepairInterval = 15;
 
-    // Symmetric maps: the map is mirrored left-right and top-bottom, and the
-    // nests are mirror images of each other, so no nest starts in a better
-    // spot. The top-left quarter is taken from a dungeon dug to
-    // symmetricDugPercentage. A map is only used if its connected open
-    // ground is within symmetricFloor (a normal map has about 105-130 tiles)
-    // and nests can be at least symmetricNestSpacing steps apart; otherwise
-    // the map is made the normal way.
-    symmetricMaps = true;
-    symmetricDugPercentage = 0.2;
-    symmetricFloor = [100, 150];
-    symmetricNestSpacing = 8;
+    // Quarter maps: the dungeon is built a quarter at a time around a 5x5
+    // home room for each nest, with the same amount of open ground
+    // (quarterFloor tiles) in every quarter. quarterRoomChance is the chance
+    // that each new feature is a room rather than a corridor. Nests are at
+    // least quarterNestSpacing steps apart, and each nest's average walking
+    // distance to the others is within quarterBalance steps of every other
+    // nest's. false makes an ordinary dungeon.
+    quarterMaps = true;
+    quarterFloor = 40;
+    quarterRoomChance = 0.35;
+    quarterNestSpacing = 12;
+    quarterBalance = 4;
 
     // An item put down on a nest can't be taken by anyone but the nest's
     // owner for this many ticks, so banked loot doesn't bounce straight back
     // and forth between rival nests. 0 turns this off.
-    freshBankLock = 200;
+    freshBankLock = 600;
 
     // Each point of ElectroMagnetic damage delays the target's current action
     // by this many ticks. Each action can only be slowed once, so repeated EM
