@@ -2,8 +2,9 @@
 //
 // @description Arms up with the best guns it finds, then hunts robots that are carrying loot, since destroying them pays a bounty. Picks up what they drop, and limps home to repair when hurt.
 // @designer Advolition samples
-// @version 1.0
+// @version 1.1
 // @colour lime
+// @traits Hunter, Retaliator, Collector, Railgun
 //
 // What it does:
 //   1. Keeps Scanner and Armor equipped, plus the two strongest guns it has
@@ -13,6 +14,9 @@
 //      fires while it's within 4 tiles.
 //   3. Collects loot that drops, banks it, and repairs at home when its
 //      armor runs low.
+//   4. Fires back when shot: at the shooter if it was within scan range
+//      (lastHit.from), otherwise along the direction the shot came from
+//      (lastHit.direction).
 
 class BountyHunter extends Program {
     constructor() {
@@ -45,7 +49,7 @@ class BountyHunter extends Program {
 
         const hit = this.noteDanger(d, me, here, 600);
         const hurt = me.stats.armor < 25;
-        if (hit && me.lastHit.from && !hurt) return new Attack(new Vector(me.lastHit.from.x, me.lastHit.from.y));
+        if (hit && !hurt) return new Attack(this.shooter(me, here));
 
         const loot = me.items.filter(i => !i.isEquipped);
         if (atHome && loot.length > 0) return new Drop(loot[0].name);   // bank everything not equipped
@@ -82,6 +86,15 @@ class BountyHunter extends Program {
         const frontier = this.nearest(d, here, (x, y) => this.isFrontier(d, me, x, y));
         if (frontier) return this.goTo(d, frontier);
         return atHome ? new Scan() : this.goTo(d, home);
+    }
+
+    // Where the last shot came from: the shooter's tile if it was within scan
+    // range, or else a tile far off in the direction the shot came from (a
+    // shot flies on until it hits something).
+    shooter(me, here) {
+        const hit = me.lastHit;
+        if (hit.from) return new Vector(hit.from.x, hit.from.y);
+        return new Vector(here.x + 20 * hit.direction.x, here.y + 20 * hit.direction.y);
     }
 
     // ----- Helpers (the same in every sample robot) -----

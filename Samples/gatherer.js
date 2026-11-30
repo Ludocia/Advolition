@@ -5,6 +5,7 @@
 // @designer Advolition samples
 // @version 1.1
 // @colour red
+// @traits Collector, Banker, Explorer, Retaliator
 //
 // What it does, in order of priority each turn:
 //   1. Equips its gear (Scanner, Armor, Blaster).

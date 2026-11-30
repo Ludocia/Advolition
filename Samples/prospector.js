@@ -4,6 +4,7 @@
 // @designer Advolition samples
 // @version 1.0
 // @colour orange
+// @traits Treasure Seeker, Collector, Banker, Explorer
 //
 // What it does:
 //   1. Equips its starting gear and scans every few turns.

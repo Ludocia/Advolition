@@ -66,12 +66,26 @@ class MyRobot extends Program {
         }
         if (this.danger && myData.gameTime < this.danger.until) this.danger = null;
 
-        // Fire back while our armor holds; when it runs low, head home to repair.
+        // Fire back while our armor holds, unless the shooter is clearly
+        // tougher (its armor, from our last scan of it, is well above ours).
+        // When our armor runs low, head home to repair.
         const hurt = me.stats.armor < 30;
-        if (recentlyHit && hit.from && !hurt) return new Attack(new Vector(hit.from.x, hit.from.y));
+        const shooter = hit ? myData.robots[hit.attackerID] : null;
+        const outmatched = shooter && shooter.stats && shooter.stats.armor > me.stats.armor + 20;
+        if (recentlyHit && hit.from && !hurt && !outmatched) return new Attack(new Vector(hit.from.x, hit.from.y));
+
+        const loot = me.items.filter(i => !i.isEquipped);
+
+        // Head home when time is nearly up (items only count once they're on
+        // the nest), allowing for the walk: each step takes about (bulk + 1)
+        // ticks, and gameTime counts down to 0.
+        const routeHome = atHome ? [] : findPath(myData, home, true);
+        if (myData.gameTime < (routeHome.length + 5) * (me.stats.bulk + 1) * 1.5) {
+            if (atHome) return loot.length > 0 ? new Drop(loot[0].name) : new Scan();
+            if (routeHome.length > 0) return new Move(routeHome[0]);
+        }
 
         // 3. Bank loot: at home, drop everything that isn't equipped.
-        const loot = me.items.filter(i => !i.isEquipped);
         if (atHome && loot.length > 0) return new Drop(loot[0].name);
 
         // 4. Pick up a valuable item on this tile.
@@ -270,19 +284,37 @@ new MyRobot();
     function applyEdits(i: number) {
         const code = views[i].editor.value;
         if (!code.trim()) { clearSlot(i); return; }
-        setSlot(i, code, slots[i].source.replace(/ \(edited\)$/, '') + ' (edited)', 'Changes applied.');
-        checkSyntax(i, true);
+        setSlot(i, code, slots[i].source.replace(/ \(edited\)$/, '') + ' (edited)', 'Changes applied.', 'ok', true);
     }
 
-    // Warns about a syntax error in a slot's code, with its line, and (when
-    // asked) selects that line in the editor. The code is kept either way.
-    async function checkSyntax(i: number, showLine: boolean) {
+    // Which slots hold a robot that can't battle (its code has an error, or
+    // doesn't create a program).
+    let broken: boolean[] = [];
+
+    // Checks that a slot's robot can battle, the way a battle loads it: first
+    // for a syntax error (with its line, which is selected in the editor when
+    // asked), then by loading it in a sandbox, which also catches a file that
+    // doesn't end by creating the program. The code is kept either way.
+    async function checkProgram(i: number, showLine: boolean) {
         const change = changes[i], code = slots[i].code;
+        broken[i] = false;
         if (!code) return;
         const error = await SandboxedBot.findSyntaxError(code);
-        if (!error || changes[i] !== change) return;
-        setStatus(i, `Line ${error.line}: ${error.message}. This robot can't battle until that's fixed.`, 'error');
-        if (showLine && !views[i].review.hidden) CodeEditor.goToLine(views[i].editor, error.line);
+        if (changes[i] !== change) return;
+        if (error) {
+            broken[i] = true;
+            setStatus(i, `Line ${error.line}: ${error.message}. This robot can't battle until that's fixed.`, 'error');
+            if (showLine && !views[i].review.hidden) CodeEditor.goToLine(views[i].editor, error.line);
+        } else {
+            try {
+                (await SandboxedBot.load(code)).stop();
+            } catch (e) {
+                if (changes[i] !== change) return;
+                broken[i] = true;
+                setStatus(i, `This robot can't battle because ${e instanceof Error ? e.message : e}`, 'error');
+            }
+        }
+        updateBattleButton();
     }
 
     /**
@@ -360,8 +392,9 @@ new MyRobot();
     // slot has changed again (another file, Clear, Apply) is ignored.
     const changes: number[] = [];
 
-    function setSlot(i: number, code: string, source: string, message: string, kind: '' | 'ok' | 'error' = 'ok') {
+    function setSlot(i: number, code: string, source: string, message: string, kind: '' | 'ok' | 'error' = 'ok', showLine: boolean = false) {
         changes[i] = (changes[i] || 0) + 1;
+        broken[i] = false;
         // A lone half of a surrogate pair can't be stored on a card (it becomes
         // U+FFFD), so replace it here, keeping the slot and its card the same.
         if (typeof (code as any).toWellFormed === 'function') code = (code as any).toWellFormed();
@@ -370,10 +403,12 @@ new MyRobot();
         setStatus(i, message, kind);
         render(i);
         updateBattleButton();
+        checkProgram(i, showLine);
     }
 
     function clearSlot(i: number) {
         changes[i] = (changes[i] || 0) + 1;
+        broken[i] = false;
         slots[i] = { code: null, source: '' };
         save();
         setStatus(i, '');
@@ -406,7 +441,6 @@ new MyRobot();
                 return;
             }
             setSlot(i, text, `Script: ${file.name}`, 'Script loaded.');
-            checkSyntax(i, false);
         }
     }
 
@@ -477,12 +511,15 @@ new MyRobot();
         });
     }
 
+    // The Start button counts only the robots that can battle.
     function updateBattleButton() {
-        const count = slots.filter(s => s.code).length;
+        const ready = slots.filter((s, i) => s.code && !broken[i]).length;
+        const cant = slots.filter((s, i) => s.code && broken[i]).length;
         const button = document.getElementById('workshop-battle') as HTMLButtonElement | null;
         if (button) {
-            button.disabled = count === 0;
-            button.textContent = count ? `Start battle with ${count} robot${count > 1 ? 's' : ''}` : 'Start battle';
+            button.disabled = ready === 0;
+            button.textContent = (ready ? `Start battle with ${ready} robot${ready > 1 ? 's' : ''}` : 'Start battle') +
+                (cant ? ` (${cant} can't battle)` : '');
         }
     }
 
@@ -497,5 +534,6 @@ new MyRobot();
             render(i);
         }
         updateBattleButton();
+        slots.forEach((s, i) => { if (s.code) checkProgram(i, false); });
     }
 }

@@ -276,9 +276,9 @@ class Game {
                 topTextFrame = this.paper.showStatus(centerTextFrame, topTextFrame, element + " Shield", shield, this.hpsColor[robotID].value(), false);
             }
             topTextFrame = this.paper.showStatus(centerTextFrame, topTextFrame, "Armor", this.arena.robots[robotID].stats.armor, this.hpsColor[robotID].value(), false);
-            // Print log.
+            // The log goes under the stats; it is drawn last (below).
             topTextFrame += lineSpacing * 2;
-            this.paper.printLog(this.arena.robots[robotID], leftDisplayFrame + 40, topTextFrame, this.duration);
+            const logTop = topTextFrame;
             // Display scan view
             let leftMapFrame = leftDisplayFrame + attributeDisplayWidth;
             let topMapFrame = topDisplayFrame;
@@ -375,6 +375,11 @@ class Game {
                     this.paper.drawListItem(centerTextFrame, topTextFrame, text, [180, 180, 180]);
                 });
             }
+            // The log, last: lines level with the lists under the map stop short
+            // of the map's column, so they don't run into them.
+            const listsTop = topDisplayFrame + mapFrameSize + 20 - lineSpacing, listsBottom = topTextFrame + 4;
+            const logLeft = leftDisplayFrame + 50;
+            this.paper.printLog(this.arena.robots[robotID], leftDisplayFrame + 40, logTop, this.duration, (y) => y >= listsTop && y <= listsBottom ? leftMapFrame - logLeft - 6 : 280);
         }
     }
     colourOf(robotID) {
@@ -404,11 +409,15 @@ class Game {
     }
     // Reports a raid in the feed and flashes it on the map. Several items
     // taken from the same nest by the same robot within 200 ticks are combined
-    // into one line.
+    // into one line, even if other events came in between (the line then
+    // moves up to be the newest).
     addRaidToFeed(raiderID, ownerID, worth) {
         let raider = this.arena.robots[raiderID], owner = this.arena.robots[ownerID];
-        let last = this.events_feed[this.events_feed.length - 1];
-        if (last && last.raid && last.raid.raider == raiderID && last.raid.owner == ownerID && last.time - this.gameTime < 200) {
+        let index = this.events_feed.findLastIndex(e => e.raid !== undefined && e.raid.raider == raiderID && e.raid.owner == ownerID && e.time - this.gameTime < 200);
+        let last = index >= 0 ? this.events_feed.splice(index, 1)[0] : undefined;
+        if (last)
+            this.events_feed.push(last);
+        if (last && last.raid) {
             last.raid.items++;
             last.raid.worth += worth;
             last.time = this.gameTime;
@@ -460,6 +469,12 @@ class Game {
         if (!bank.line) {
             this.addToFeed(text, this.colourOf(robotID));
             bank.line = this.events_feed[this.events_feed.length - 1];
+        }
+        else {
+            // The bank's line moves up to be the newest.
+            let index = this.events_feed.indexOf(bank.line);
+            if (index >= 0)
+                this.events_feed.push(this.events_feed.splice(index, 1)[0]);
         }
         bank.line.text = text;
         bank.line.time = this.gameTime;
@@ -606,7 +621,10 @@ class Game {
         this.paper.drawText(left, top, 'Worth over time (banked + carried: the score each robot would have if it were home)', grey, 'left', 'bold 13px Arial');
         const chartTop = top + 10, chartBottom = top + height - 14;
         const samples = Math.max(2, Math.ceil(this.duration / this.scoreSampleTicks) + 1);
-        const best = Math.max(10, ...this.scoreHistory.flat());
+        // Each line ends at the robot's worth right now, not at the last sample.
+        const now = (this.duration - this.gameTime) / this.scoreSampleTicks;
+        const live = this.arena.robots.map((r, i) => this.worthIfHome(i));
+        const best = Math.max(10, ...this.scoreHistory.flat(), ...live);
         const x = (k) => left + 30 + (width - 40) * k / (samples - 1);
         const y = (score) => chartBottom - (chartBottom - chartTop) * score / best;
         this.paper.drawLine(left + 30, chartBottom, left + width - 10, chartBottom, grey, 1, 1);
@@ -618,15 +636,17 @@ class Game {
         // Kills and raids, as ticks along the bottom in the colour of the robot
         // that made them.
         const at = (time) => x((this.duration - time) / this.scoreSampleTicks);
-        this.events_feed.forEach(event => this.paper.drawLine(at(event.time), chartBottom - 6, at(event.time), chartBottom, event.rgb, 0.8, 1));
+        this.events_feed.forEach(event => this.paper.drawLine(at(event.time), chartBottom - 10, at(event.time), chartBottom, event.rgb, 0.8, 2));
         this.scoreHistory.forEach((history, i) => {
             for (let k = 1; k < history.length; k++) {
                 this.paper.drawLine(x(k - 1), y(history[k - 1]), x(k), y(history[k]), this.colourOf(i), 1, 2);
             }
-            // Each line's robot number at its end.
+            // The line runs on to the live worth, with the robot's number at its end.
             if (history.length > 0) {
                 const k = history.length - 1;
-                this.paper.drawRobotDot(x(k) + 8, y(history[k]), 6, this.colourOf(i), `${i + 1}`);
+                if (now > k)
+                    this.paper.drawLine(x(k), y(history[k]), x(now), y(live[i]), this.colourOf(i), 1, 2);
+                this.paper.drawRobotDot(Math.max(x(k), x(now)) + 8, y(now > k ? live[i] : history[k]), 6, this.colourOf(i), `${i + 1}`);
             }
         });
     }
@@ -958,6 +978,11 @@ class Game {
     }
     requestMove(robotID, action) {
         let destination = this.arena.robots[robotID].pos.getPathTo(action.target)[0];
+        // A move to the tile the robot is already on does nothing.
+        if (destination.isEqualTo(this.arena.robots[robotID].pos)) {
+            this.setActionResult(robotID, 'move', 'already there');
+            return;
+        }
         let delay = this.arena.robots[robotID].stats.getActionTime();
         delay *= this.arena.robots[robotID].pos.getDistanceTo(destination);
         // Add action to event que.
@@ -1078,7 +1103,11 @@ class Game {
     requestEquip(robotID, action) {
         // Does item exist in inventory?
         let itemID = this.findItem(this.arena.robots[robotID].items, action.item, 'unequipped', action.index);
-        if (itemID >= 0) {
+        if (itemID >= 0 && this.arena.robots[robotID].items[itemID].isEquipped) {
+            // Equipping an item that is already equipped would do nothing.
+            this.setActionResult(robotID, 'equip', `${action.item} is already equipped`);
+        }
+        else if (itemID >= 0) {
             let delay = this.arena.robots[robotID].stats.getActionTime();
             // Add action to event que.
             this.events.push(new GameEvent(robotID, action, this.gameTime - delay));
@@ -1106,7 +1135,11 @@ class Game {
     requestUnequip(robotID, action) {
         // Does item exist in inventory?
         let itemID = this.findItem(this.arena.robots[robotID].items, action.item, 'equipped', action.index);
-        if (itemID >= 0) {
+        if (itemID >= 0 && !this.arena.robots[robotID].items[itemID].isEquipped) {
+            // Unequipping an item that isn't equipped would do nothing.
+            this.setActionResult(robotID, 'unequip', `${action.item} isn't equipped`);
+        }
+        else if (itemID >= 0) {
             let delay = this.arena.robots[robotID].stats.getActionTime();
             // Add action to event que.
             this.events.push(new GameEvent(robotID, action, this.gameTime - delay));
@@ -1224,6 +1257,11 @@ class Game {
         this.powerColor[event.robotID].deactivate();
     }
     requestSay(robotID, call) {
+        // Say needs some text (a string).
+        if (call.message.trim() == '') {
+            this.setActionResult(robotID, 'say', 'nothing to say');
+            return;
+        }
         // Add action to event queue.
         this.events.push(new GameEvent(robotID, call, this.gameTime));
     }

@@ -4,6 +4,7 @@
 // @designer Advolition samples
 // @version 1.0
 // @colour teal
+// @traits Guard, Armor, Shields, Collector
 //
 // What it does:
 //   1. Keeps Scanner and Blaster equipped, and fills its other two gear slots

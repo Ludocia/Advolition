@@ -263,8 +263,9 @@ var Cards;
     /**
      * Reads a robot's name (its Program class), and from the comment block at the
      * top of its code: the special fields "// @description", "// @designer" (or
-     * "// @author") and "// @version", a tagline (the first comment line) and a
-     * numbered list of abilities. Traits are guessed from the actions it uses.
+     * "// @author"), "// @version", "// @colour" and "// @traits", a tagline
+     * (the first comment line) and a numbered list of abilities. Without
+     * @traits, traits are guessed from the code.
      */
     // The robot's name: the class that extends Program. Only classes declared at
     // the start of a line count (not ones mentioned in comments); if there are
@@ -321,18 +322,38 @@ var Cards;
             else
                 inAbility = false;
         }
-        const traits = [];
-        if (/new Take\(/.test(code))
-            traits.push('Collector');
-        if (/new Drop\(/.test(code))
-            traits.push('Banker');
-        if (/findPath|[Ff]rontier/.test(code))
-            traits.push('Explorer');
-        if (/new Attack\(/.test(code))
-            traits.push(/lastHit/.test(code) ? 'Retaliator' : 'Fighter');
-        for (const w of ['Railgun', 'Ion Gun', 'Blaster', 'Shield'])
-            if (code.includes(w) && traits.length < 6)
-                traits.push(w);
+        // Trait badges: the code's "// @traits" field (a comma-separated
+        // list), or else guessed from the code, the most telling first.
+        let traits = [];
+        if (fields.traits)
+            traits = fields.traits.split(',').map(t => t.trim()).filter(t => t).slice(0, 6);
+        else {
+            const takes = /new Take\(/.test(code), attacks = /new Attack\(/.test(code);
+            if (takes && /['"]Nest['"]/.test(code))
+                traits.push('Raider');
+            if (attacks && /robotMap/.test(code) && /bounty|prey|\bhunt/i.test(code))
+                traits.push('Hunter');
+            if (attacks && !takes)
+                traits.push('Guard');
+            if (/isTreasure|[Tt]reasure/.test(code) && takes)
+                traits.push('Treasure Seeker');
+            if (/\bflee|run away|runs? from|escape|keep away/i.test(code))
+                traits.push('Evasive');
+            if (attacks && /lastHit/.test(code))
+                traits.push('Retaliator');
+            else if (attacks && !traits.includes('Guard'))
+                traits.push('Fighter');
+            if (takes)
+                traits.push('Collector');
+            if (/new Drop\(/.test(code))
+                traits.push('Banker');
+            if (/findPath|[Ff]rontier/.test(code))
+                traits.push('Explorer');
+            for (const w of ['Railgun', 'Ion Gun', 'Blaster', 'Shield'])
+                if (code.includes(w))
+                    traits.push(w);
+            traits = traits.slice(0, 6);
+        }
         return { name, tagline, abilities, traits, fields, lines: code.split('\n').length };
     }
     Cards.describe = describe;
@@ -424,7 +445,10 @@ var Cards;
         }
         return y;
     }
-    // A robot portrait, generated from the code so every robot looks different.
+    // A robot portrait. It is generated from the robot's name and designer
+    // (not its whole code), so it stays the same when the code is edited, and
+    // every robot looks different: the body, head, arms and the way it moves
+    // each come in several kinds.
     function drawRobotArt(ctx, x, y, w, h, seed, hue) {
         const bg = ctx.createLinearGradient(x, y, x, y + h);
         bg.addColorStop(0, hsl(hue, 30, 16));
@@ -445,9 +469,13 @@ var Cards;
             ctx.lineTo(x + w, gy + 0.5);
             ctx.stroke();
         }
-        const rnd = (n) => { seed = Math.imul(seed ^ (seed >>> 15), 2246822507) >>> 0; seed ^= seed >>> 13; return (seed % 1000) / 1000 * n; };
+        const rnd = (n) => { seed = Math.imul(seed ^ (seed >>> 15), 2246822507) >>> 0; seed = (seed ^ (seed >>> 13)) >>> 0; return (seed % 1000) / 1000 * n; };
+        const pick = (n) => Math.min(n - 1, Math.floor(rnd(n)));
+        const body = pick(4), head = pick(3), feet = pick(4), arms = pick(3);
         const cx = x + w / 2, cy = y + h / 2 + 20;
-        const bodyW = 170 + rnd(60), bodyH = 120 + rnd(40), headW = 120 + rnd(50), headH = 80 + rnd(30);
+        const bodyW = [170 + rnd(60), 150 + rnd(40), 110 + rnd(30), 230 + rnd(40)][body];
+        const bodyH = [120 + rnd(40), 130 + rnd(30), 160 + rnd(30), 90 + rnd(20)][body];
+        const headW = Math.min(bodyW + 20, 110 + rnd(60)), headH = 70 + rnd(35);
         const main = hsl(hue, 60, 55), dark = hsl(hue, 55, 32), light = hsl(hue, 70, 75), eye = hsl((hue + 180) % 360, 90, 60);
         const glow = ctx.createRadialGradient(cx, cy, 10, cx, cy, 230);
         glow.addColorStop(0, hsl(hue, 80, 50));
@@ -456,41 +484,72 @@ var Cards;
         ctx.fillStyle = glow;
         ctx.fillRect(x, y, w, h);
         ctx.globalAlpha = 1;
+        const outline = () => { ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.stroke(); };
         const rr = (rx, ry, rw, rh, r, fill) => {
             ctx.beginPath();
             ctx.roundRect(rx, ry, rw, rh, r);
             ctx.fillStyle = fill;
             ctx.fill();
-            ctx.lineWidth = 3;
-            ctx.strokeStyle = 'rgba(0,0,0,0.6)';
-            ctx.stroke();
+            outline();
         };
-        // Legs or treads
-        if (rnd(1) < 0.5) {
-            rr(cx - bodyW / 2 - 10, cy + bodyH / 2 - 10, 50, 60, 14, dark);
-            rr(cx + bodyW / 2 - 40, cy + bodyH / 2 - 10, 50, 60, 14, dark);
+        const circle = (ex, ey, r, fill) => { ctx.beginPath(); ctx.arc(ex, ey, r, 0, 7); ctx.fillStyle = fill; ctx.fill(); };
+        const bottom = cy + bodyH / 2;
+        // How it moves: legs, treads, two big wheels, or hovering.
+        if (feet == 0) {
+            rr(cx - bodyW / 2 + 5, bottom - 10, 44, 62, 14, dark);
+            rr(cx + bodyW / 2 - 49, bottom - 10, 44, 62, 14, dark);
         }
-        else {
-            rr(cx - bodyW / 2 - 15, cy + bodyH / 2 - 5, bodyW + 30, 46, 22, dark);
-            for (let k = 0; k < 6; k++) {
-                ctx.fillStyle = '#222';
-                ctx.beginPath();
-                ctx.arc(cx - bodyW / 2 + 10 + k * (bodyW / 5), cy + bodyH / 2 + 18, 10, 0, 7);
-                ctx.fill();
+        else if (feet == 1) {
+            const left = cx - bodyW / 2 - 15, width = bodyW + 30;
+            rr(left, bottom - 5, width, 46, 22, dark);
+            const wheels = 6, r = 10;
+            for (let k = 0; k < wheels; k++)
+                circle(left + 22 + k * (width - 44) / (wheels - 1), bottom + 18, r, '#222');
+        }
+        else if (feet == 2) {
+            for (const side of [-1, 1]) {
+                circle(cx + side * (bodyW / 2 - 18), bottom + 22, 34, '#222');
+                outline();
+                circle(cx + side * (bodyW / 2 - 18), bottom + 22, 14, dark);
             }
         }
-        // Arms, body and chest panel
-        rr(cx - bodyW / 2 - 38, cy - 20, 36, 90, 16, dark);
-        rr(cx + bodyW / 2 + 2, cy - 20, 36, 90, 16, dark);
-        rr(cx - bodyW / 2, cy - bodyH / 2, bodyW, bodyH, 22, main);
-        rr(cx - bodyW / 4, cy - bodyH / 4, bodyW / 2, bodyH / 2, 10, dark);
-        for (let k = 0; k < 3; k++) {
-            ctx.fillStyle = [eye, light, '#fff'][k];
-            ctx.beginPath();
-            ctx.arc(cx - 24 + k * 24, cy, 7, 0, 7);
-            ctx.fill();
+        else {
+            const thrust = ctx.createRadialGradient(cx, bottom + 30, 4, cx, bottom + 30, 70);
+            thrust.addColorStop(0, eye);
+            thrust.addColorStop(1, 'transparent');
+            ctx.fillStyle = thrust;
+            ctx.fillRect(cx - 80, bottom, 160, 70);
+            rr(cx - bodyW / 3, bottom - 6, bodyW * 2 / 3, 20, 10, dark);
         }
-        // Head, antenna and eyes
+        // Arms: plain, claws, or a gun on each side.
+        for (const side of [-1, 1]) {
+            const ax = side < 0 ? cx - bodyW / 2 - 38 : cx + bodyW / 2 + 2;
+            rr(ax, cy - 20, 36, 90, 16, dark);
+            if (arms == 1) {
+                ctx.beginPath();
+                ctx.arc(ax + 18, cy + 80, 16, 0.2 * Math.PI, 0.8 * Math.PI, true);
+                ctx.strokeStyle = dark;
+                ctx.lineWidth = 9;
+                ctx.stroke();
+            }
+            if (arms == 2)
+                rr(ax + (side < 0 ? -26 : 26), cy + 10, 36, 16, 6, '#333');
+        }
+        // Body: a box, a barrel, a tall tower or a low wide tank, with a chest panel.
+        if (body == 1) {
+            ctx.beginPath();
+            ctx.ellipse(cx, cy, bodyW / 2, bodyH / 2, 0, 0, 7);
+            ctx.fillStyle = main;
+            ctx.fill();
+            outline();
+        }
+        else
+            rr(cx - bodyW / 2, cy - bodyH / 2, bodyW, bodyH, body == 3 ? 36 : 22, main);
+        rr(cx - bodyW / 4, cy - bodyH / 4, bodyW / 2, bodyH / 2, 10, dark);
+        const lights = 2 + pick(3);
+        for (let k = 0; k < lights; k++)
+            circle(cx + (k - (lights - 1) / 2) * 22, cy, 7, [eye, light, '#fff'][k % 3]);
+        // Head: square, dome or visor, with an antenna and one to three eyes.
         const hy = cy - bodyH / 2 - headH + 8;
         ctx.strokeStyle = dark;
         ctx.lineWidth = 6;
@@ -498,22 +557,34 @@ var Cards;
         ctx.moveTo(cx, hy);
         ctx.lineTo(cx + rnd(30) - 15, hy - 40 - rnd(30));
         ctx.stroke();
-        ctx.fillStyle = eye;
-        ctx.beginPath();
-        ctx.arc(cx, hy - 45 - rnd(10), 10, 0, 7);
-        ctx.fill();
-        rr(cx - headW / 2, hy, headW, headH, 18, light);
-        const eyes = 1 + Math.floor(rnd(2.99));
-        for (let k = 0; k < eyes; k++) {
-            const ex = cx + (k - (eyes - 1) / 2) * 38;
-            ctx.fillStyle = '#111';
+        circle(cx, hy - 45 - rnd(10), 10, eye);
+        if (head == 1) {
             ctx.beginPath();
-            ctx.arc(ex, hy + headH / 2, 15, 0, 7);
+            ctx.ellipse(cx, hy + headH, headW / 2, headH, 0, Math.PI, 2 * Math.PI);
+            ctx.closePath();
+            ctx.fillStyle = light;
             ctx.fill();
-            ctx.fillStyle = eye;
-            ctx.beginPath();
-            ctx.arc(ex, hy + headH / 2, 8, 0, 7);
-            ctx.fill();
+            outline();
+        }
+        else
+            rr(cx - headW / 2, hy + (head == 2 ? headH / 3 : 0), headW, head == 2 ? headH * 2 / 3 : headH, 18, light);
+        const eyeY = hy + (head == 2 ? headH * 2 / 3 : headH / 2) + (head == 1 ? headH / 4 : 0);
+        if (head == 2) {
+            rr(cx - headW / 2 + 14, eyeY - 9, headW - 28, 18, 9, '#111');
+            const scan = ctx.createLinearGradient(cx - headW / 2, 0, cx + headW / 2, 0);
+            scan.addColorStop(0, 'transparent');
+            scan.addColorStop(0.3 + rnd(0.4), eye);
+            scan.addColorStop(1, 'transparent');
+            ctx.fillStyle = scan;
+            ctx.fillRect(cx - headW / 2 + 16, eyeY - 6, headW - 32, 12);
+        }
+        else {
+            const eyes = 1 + pick(3);
+            for (let k = 0; k < eyes; k++) {
+                const ex = cx + (k - (eyes - 1) / 2) * Math.min(38, headW / (eyes + 0.5));
+                circle(ex, eyeY, 15, '#111');
+                circle(ex, eyeY, 8, eye);
+            }
         }
     }
     /**
@@ -527,10 +598,11 @@ var Cards;
         canvas.height = Cards.HEIGHT;
         const info = describe(code);
         const seed = hashString(code), hue = hueOf(code);
+        const artSeed = hashString(info.name + '|' + (info.fields.designer || '')); // the portrait survives edits
         const cardID = crc32(new TextEncoder().encode(code)).toString(16).toUpperCase().padStart(8, '0');
         ctx.fillStyle = '#000';
         ctx.fillRect(0, 0, Cards.WIDTH, Cards.HEIGHT);
-        drawFront(ctx, info, packed, seed, hue, cardID);
+        drawFront(ctx, info, packed, artSeed, hue, cardID);
         ctx.save();
         ctx.translate(Cards.SIDE, 0);
         const stripTop = drawBackFrame(ctx, info, packed, hue, cardID, code);

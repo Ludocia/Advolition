@@ -39,10 +39,10 @@ Below that, each robot has its own panel showing its stats, its event log, a map
 
 Seven sample robots are included, as scripts and as cards, each with a different style of play:
 - **Gatherer** ([script](Samples/gatherer.js), [card](Samples/cards/Gatherer-v1.1.png)) explores, collects items, banks them on its nest, fights back when shot, and heads home before time runs out. It's commented step by step, so it's a good starting point for your own robot.
-- **Sentinel** ([script](Samples/sentinel.js), [card](Samples/cards/Sentinel-v1.3.png)) stays home, scans, and shoots any robot its latest scan found, scanning again after a miss.
+- **Sentinel** ([script](Samples/sentinel.js), [card](Samples/cards/Sentinel-v1.4.png)) stays home, scans, and shoots any robot its latest scan found, scanning again after a miss.
 - **Prospector** ([script](Samples/prospector.js), [card](Samples/cards/Prospector-v1.0.png)) is a treasure hunter: it picks loot by worth against distance and weight, and hurries heavy prizes straight home.
 - **Pirate** ([script](Samples/pirate.js), [card](Samples/cards/Pirate-v1.1.png)) raids other robots' nests while their owners are away, and leaves locked nests alone.
-- **Bounty Hunter** ([script](Samples/bounty-hunter.js), [card](Samples/cards/BountyHunter-v1.0.png)) arms up with the best guns it finds and hunts robots carrying loot for their bounties, going home to repair when hurt.
+- **Bounty Hunter** ([script](Samples/bounty-hunter.js), [card](Samples/cards/BountyHunter-v1.1.png)) arms up with the best guns it finds and hunts robots carrying loot for their bounties, going home to repair when hurt.
 - **Bulwark** ([script](Samples/bulwark.js), [card](Samples/cards/Bulwark-v1.0.png)) stacks Armor and shields, collects close to home, and guards its nest from intruders.
 - **Sprinter** ([script](Samples/sprinter.js), [card](Samples/cards/Sprinter-v1.0.png)) banks its Blaster and Armor to move almost twice as fast, grabs light treasure, and runs from other robots. It can't fight, so it dies more often.
 
@@ -55,8 +55,8 @@ A card has two sides, saved side by side in one image.
 
 The **front** shows:
 - the robot's name (its `Program` class);
-- a robot picture generated from its code, so every robot looks different, in the colour of its `@colour` field (or one picked from its code);
-- trait badges guessed from the actions it uses;
+- a robot picture generated from its name and designer, so every robot looks different and keeps its picture when its code changes, in the colour of its `@colour` field (or one picked from its code);
+- trait badges: the ones in its `@traits` field, or else ones guessed from its code (such as Raider, Hunter, Guard, Treasure Seeker, Evasive, Retaliator, Collector);
 - a description;
 - the card ID and how much of the card the code uses.
 
@@ -71,9 +71,10 @@ Share the image file itself where you can: sites that shrink images a lot or re-
 // @designer Your name
 // @version 1.0
 // @colour teal
+// @traits Raider, Collector
 //
 ```
-`@colour` picks the card's colour: one of red, vermilion, orange, gold, lime, green, teal, cyan, sky, blue, indigo, violet, magenta or pink. Without it, a colour is picked from the code. Leave a blank comment line (`//`) after the fields. Without them, the card shows the first comment line and any numbered list in the comment block.
+`@traits` sets the badges on the card (up to six, separated by commas); without it, they're guessed from the code. `@colour` picks the card's colour: one of red, vermilion, orange, gold, lime, green, teal, cyan, sky, blue, indigo, violet, magenta or pink. Without it, a colour is picked from the code. Leave a blank comment line (`//`) after the fields. Without them, the card shows the first comment line and any numbered list in the comment block.
 
 
 
@@ -194,7 +195,7 @@ The tile where a robot starts becomes its **nest**. A robot's score is:
 
 - the worth of all items lying on its nest, plus
 - the robot's own worth (base worth plus everything it's carrying), if it is standing on its nest. Other robots standing on your nest don't add to your score, plus
-- its **bounties**: destroying a robot earns 10% of the worth it was carrying (rounded). A robot carrying only its worthless respawn kit earns no bounty, so killing freshly respawned robots doesn't pay.
+- its **bounties**: destroying a robot earns 40% of the worth it was carrying (rounded). A robot carrying only its worthless respawn kit earns no bounty, so killing freshly respawned robots doesn't pay.
 
 Scores are shown live in each robot's panel. When time runs out, the winner (or a tie) is announced at the top of the screen.
 
@@ -207,6 +208,7 @@ Rule changes sometimes change the data your program gets. Robots saved as cards 
 
 - **New dungeons.** The dungeon is built a quarter at a time, with each nest in the middle of a 5×5 home room (see "The dungeon"). The mirrored dungeons of the previous version are gone, so a robot can no longer work out the whole map, or where the other nests are, from its own quarter.
 - **Shots are the same both ways.** If you can hit a robot, it can hit you back from where it stands. A shot stopped by a wall now fails with `blocked by Wall` instead of `missed`.
+- **Pointless actions fail.** Equipping an item that is already equipped, unequipping one that isn't, moving to the tile you're on, and `Say` with no text now fail at once (with the reasons in "Debugging your robot"), instead of using up a turn.
 - **A failed `Take` updates your `itemMap`** for your own tile, as a successful one does.
 - **Respawning pushes squatters off.** A robot standing on another robot's nest when that robot respawns is pushed to the nearest free tile.
 - **`lastHit.from` can be `null`.** It is only given when the attacker was within your scan range. Check it before using it (`if (hit.from) ...`). The new **`lastHit.direction`** always says roughly which way the shot came from.
@@ -216,7 +218,7 @@ Rule changes sometimes change the data your program gets. Robots saved as cards 
 - **Nests are locked while their owner is destroyed.** A `Take` there fails with `nest is locked while its owner is destroyed`.
 - **`Take` picks the most valuable copy** of the named item on your tile, and after a `Take` or `Drop` your `itemMap` for your own tile is up to date.
 - **Treasure and rising values:** new items include treasure (nine kinds, from `Ancient Coin` to `Dragon Egg`) that has no use but is worth a lot, and items appearing later are worth more, so the same item name can have different worths. Use `item.stats.worth`, not the name, to judge value.
-- **Bounties:** destroying a robot adds 10% of what it carried to your score.
+- **Bounties:** destroying a robot adds 40% of what it carried to your score (it was 10%).
 - **Failed actions are logged**, and program errors are logged with their line number.
 - **Swaps:** a swap with a robot stepping into your tile happens when the slower move finishes, and stepping onto your own nest always swaps you with whoever is on it.
 - **Spawn protection:** shots aimed past a protected robot fly through it, and shooting a protected robot doesn't set its `lastHit`.
@@ -307,10 +309,13 @@ Positions use the `Vector` class: `new Vector(x, y)`. `Move` and `Attack` target
 
   | Command | Reasons |
   |---|---|
-  | `move` | `blocked by Wall` (or another tile name), `blocked by <robot name>` |
+  | `move` | `blocked by Wall` (or another tile name), `blocked by <robot name>`, `already there` (a move to the tile you're on) |
   | `attack` | `missed`, `blocked by Wall` (or Door), `target is protected` |
   | `take` | `no <item> here`, `no <item> at index <n>`, `inventory full`, `nest is locked while its owner is destroyed`, `<item> was banked too recently` |
   | `drop`, `equip`, `unequip` | `has no <item>`, `has no <item> at index <n>` |
+  | `equip` | `<item> is already equipped` |
+  | `unequip` | `<item> isn't equipped` |
+  | `say` | `nothing to say` (the message isn't text, or is empty) |
   | any | `unknown command "<command>"`, `not a valid action`, or the error message if `run` threw an error |
 - **`lastHit`** tells you who last shot you, and from where if they were within your scan range.
 - **`console.log`** works inside your program. Its output appears in the browser's developer console (usually opened with F12).
@@ -392,7 +397,7 @@ The late-game and combat settings are on `WorldData` in `Code/src/hardware.ts`:
 | `itemSpawnInterval` | 500 | Ticks between new random items. 0 turns this off. |
 | `lateValueBonus` | 2 | New items' worth is multiplied by 1 + this × the fraction of the game gone. |
 | `treasureChanceStart`, `treasureChanceEnd` | 0.1, 0.6 | The chance that a new item is treasure, at the start and at the end of the game. |
-| `bountyShare` | 0.1 | The share of a destroyed robot's carried worth its attacker earns as a bounty. |
+| `bountyShare` | 0.4 | The share of a destroyed robot's carried worth its attacker earns as a bounty. |
 | `respawnDelay` | 500 | Ticks before a destroyed robot respawns. 0 turns respawning off. |
 | `respawnProtection` | 100 | Ticks a respawned robot can't be damaged (unless it attacks first). 0 turns protection off. |
 | `maxShieldBlock` | 0.5 | The largest fraction of each element's damage a shield can block. |

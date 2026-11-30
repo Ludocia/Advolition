@@ -4,6 +4,7 @@
 // @designer Advolition samples
 // @version 1.0
 // @colour sky
+// @traits Evasive, Treasure Seeker, Banker
 //
 // What it does:
 //   1. Keeps only its Scanner. It drops the Blaster and Armor on its nest,

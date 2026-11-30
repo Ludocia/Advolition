@@ -4,6 +4,7 @@
 // @designer Advolition samples
 // @version 1.1
 // @colour magenta
+// @traits Raider, Collector, Banker
 //
 // What it does:
 //   1. Equips its starting gear and scans every few turns.
