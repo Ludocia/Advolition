@@ -1,9 +1,10 @@
 // Sentinel: a sample robot that guards its nest.
 //
-// @description Stays home, scans every turn and shoots the nearest robot it can see.
+// @description Stays home, scans every turn and shoots the nearest robot it can see. Fires back at shooters it can't see.
 // @designer Advolition samples
-// @version 1.3
+// @version 1.4
 // @colour indigo
+// @traits Guard, Retaliator, Blaster
 //
 // What it does:
 //   1. Equips its Scanner, Blaster and Armor.
@@ -13,12 +14,22 @@
 //      robot that has moved away.
 //      (A tile seen in the latest scan has the same scan time as the
 //      Sentinel's own tile.)
+//   4. When shot by a robot it can't see, fires back along the direction
+//      the shot came from (lastHit.direction).
+//   5. If it ever finds itself off its nest, walks back to it.
 class Sentinel extends Program {
     run(myData) {
         const me = myData.robots[myData.myID];
         for (const name of ['Scanner', 'Blaster', 'Armor']) {
             const item = me.items.find(i => i.name === name);
             if (item && !item.isEquipped) return new Equip(name);
+        }
+
+        // Back to the nest, if it isn't on it.
+        const here = new Vector(me.pos.x, me.pos.y), home = new Vector(me.nest.x, me.nest.y);
+        if (!here.isEqualTo(home)) {
+            const route = findPath(myData, home, true);
+            if (route.length > 0) return new Move(route[0]);
         }
         // After a miss, look again before shooting again.
         const last = me.lastAction;
@@ -32,7 +43,15 @@ class Sentinel extends Program {
             const d = Math.abs(x - me.pos.x) + Math.abs(y - me.pos.y);
             if (d < best) { best = d; target = new Vector(x, y); }
         }
-        return target ? new Attack(target) : new Scan();
+        if (target) return new Attack(target);
+
+        // Shot by a robot the scan didn't find? Fire back the way the shot came.
+        const hit = me.lastHit;
+        if (hit && hit.time - myData.gameTime < 30 && !(last && last.command === 'attack' && last.time <= hit.time)) {
+            if (hit.from) return new Attack(new Vector(hit.from.x, hit.from.y));
+            return new Attack(new Vector(here.x + 20 * hit.direction.x, here.y + 20 * hit.direction.y));
+        }
+        return new Scan();
     }
 }
 new Sentinel();

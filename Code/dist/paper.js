@@ -17,7 +17,8 @@ class Paper {
         this.lineSpacing = lineSpacing;
     }
     // Log times are shown as ticks since the start of the game.
-    printLog(robot, centerFrame, topFrame, duration) {
+    // `widthAt` gives the room for a log line at a given height (280 px by default).
+    printLog(robot, centerFrame, topFrame, duration, widthAt = () => 280) {
         this.ctx.font = '12px Arial';
         // Print header
         this.ctx.fillStyle = this.rgbStringFromArray([120, 120, 120]);
@@ -32,7 +33,7 @@ class Paper {
             this.ctx.fillText(`${duration - robot.logTime[i]}`, centerFrame - 10, topFrame);
             this.ctx.textAlign = 'left';
             let repeat = robot.logRepeat[i] > 1 ? ` ×${robot.logRepeat[i]}` : '';
-            this.ctx.fillText(this.fitText(robot.logEntry[i] + repeat, 280), centerFrame + 10, topFrame);
+            this.ctx.fillText(this.fitText(robot.logEntry[i] + repeat, widthAt(topFrame)), centerFrame + 10, topFrame);
             topFrame += this.lineSpacing;
         }
     }

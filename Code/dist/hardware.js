@@ -139,7 +139,7 @@ class WorldData {
     treasureChanceEnd = 0.6;
     // Destroying a robot earns a bounty: this share of the worth it was
     // carrying (0 for a robot carrying only its worthless respawn kit).
-    bountyShare = 0.1;
+    bountyShare = 0.4;
     // A respawned robot can't be damaged for this many ticks, unless it
     // attacks first. 0 turns protection off.
     respawnProtection = 100;
