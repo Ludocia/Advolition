@@ -2,7 +2,7 @@
 //
 // @description Arms up with the best guns it finds, then hunts robots that are carrying loot, since destroying them pays a bounty. Picks up what they drop, and limps home to repair when hurt.
 // @designer Advolition samples
-// @version 1.1
+// @version 1.2
 // @colour lime
 // @traits Hunter, Retaliator, Collector, Railgun
 //
@@ -14,9 +14,9 @@
 //      fires while it's within 4 tiles.
 //   3. Collects loot that drops, banks it, and repairs at home when its
 //      armor runs low.
-//   4. Fires back when shot: at the shooter if it was within scan range
-//      (lastHit.from), otherwise along the direction the shot came from
-//      (lastHit.direction).
+//   4. Fights back when shot: fires at the shooter if it can see it, and
+//      otherwise closes in the way the shot came from (lastHit.direction)
+//      until a scan finds it.
 
 class BountyHunter extends Program {
     constructor() {
@@ -49,7 +49,13 @@ class BountyHunter extends Program {
 
         const hit = this.noteDanger(d, me, here, 600);
         const hurt = me.stats.armor < 25;
-        if (hit && !hurt) return new Attack(this.shooter(me, here));
+        if (hit && !hurt) {
+            const shooter = this.shooter(d, me, here);
+            if (shooter) return new Attack(shooter);
+            const ahead = new Vector(Math.max(0, Math.min(d.mapSize.x - 1, here.x + 4 * me.lastHit.direction.x)),
+                                     Math.max(0, Math.min(d.mapSize.y - 1, here.y + 4 * me.lastHit.direction.y)));
+            return this.goTo(d, ahead);
+        }
 
         const loot = me.items.filter(i => !i.isEquipped);
         if (atHome && loot.length > 0) return new Drop(loot[0].name);   // bank everything not equipped
@@ -88,13 +94,14 @@ class BountyHunter extends Program {
         return atHome ? new Scan() : this.goTo(d, home);
     }
 
-    // Where the last shot came from: the shooter's tile if it was within scan
-    // range, or else a tile far off in the direction the shot came from (a
-    // shot flies on until it hits something).
-    shooter(me, here) {
+    // Where the last shooter is, if we know: where it fired from (given when
+    // it was within scan range), or where our latest scan saw it. Otherwise null.
+    shooter(d, me, here) {
         const hit = me.lastHit;
         if (hit.from) return new Vector(hit.from.x, hit.from.y);
-        return new Vector(here.x + 20 * hit.direction.x, here.y + 20 * hit.direction.y);
+        const them = d.robots[hit.attackerID];
+        if (them && them.isAlive && them.lastScan === d.scanTime[here.x][here.y]) return new Vector(them.pos.x, them.pos.y);
+        return null;
     }
 
     // ----- Helpers (the same in every sample robot) -----

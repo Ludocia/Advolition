@@ -33,8 +33,39 @@ class Arena {
     }
 
     // On a quarter map (see generateQuarterMap), the spot for a nest in the
-    // middle of each quarter's home room. Empty on an ordinary map.
+    // middle of each quarter's home room, and each quarter's inside as
+    // [left, top, right, bottom]. Empty on an ordinary map.
     nestSpots: Vector[] = [];
+    quarters: number[][] = [];
+
+    /**
+     * Places the nth new item of the game (n = 1, 2, ...). On an ordinary map
+     * it goes anywhere. On a quarter map new items come in runs of four: the
+     * same item once in each quarter, one quarter at a time. Each is worth
+     * what that item is worth when it appears. Each run starts in a different quarter,
+     * so no quarter always gets the new item first.
+     */
+    lateItem: Item | null = null;
+    spawnNewItem(progress: number, n: number) {
+        if(this.quarters.length != 4 || !this.world.quarterSpawnSets) return this.spawnItem(progress);
+        const k = (n - 1) % 4, run = Math.floor((n - 1) / 4);
+        const q = this.quarters[(k + run) % 4];
+        const inside = (x: number, y: number) => x >= q[0] && x <= q[2] && y >= q[1] && y <= q[3];
+        const pos = this.spawnItem(progress, inside);
+        const pile = this.itemMap[pos.x][pos.y];
+        const rise = 1 + this.world.lateValueBonus * progress;
+        if(k == 0 || !this.lateItem) {
+            // Remember the run's item at its base worth (before the late rise).
+            this.lateItem = structuredClone(pile[pile.length - 1]);
+            this.lateItem.stats.worth = this.lateItem.stats.worth / rise;
+        } else {
+            // The same item, worth what it's worth now (later items are worth more).
+            const item = structuredClone(this.lateItem);
+            item.stats.worth = Math.round(item.stats.worth * rise);
+            pile[pile.length - 1] = item;
+        }
+        return pos;
+    }
 
     generateMap() {
         if(this.world.quarterMaps && this.generateQuarterMap()) return;
@@ -135,6 +166,42 @@ class Arena {
                 }
             }
 
+            // Steps from one open tile to another, walking through open ground.
+            const stepsBetween = (ax: number, ay: number, bx: number, by: number, limit: number) => {
+                let seen = new Set<string>([`${ax},${ay}`]), frontier = [[ax, ay]];
+                for(let d = 1; d <= limit && frontier.length > 0; d++) {
+                    let next: number[][] = [];
+                    for(const [x, y] of frontier) for(let ox = -1; ox <= 1; ox++) for(let oy = -1; oy <= 1; oy++) {
+                        const nx = x + ox, ny = y + oy, key = `${nx},${ny}`;
+                        if(!open(nx, ny) || seen.has(key)) continue;
+                        if(nx == bx && ny == by) return d;
+                        seen.add(key);
+                        next.push([nx, ny]);
+                    }
+                    frontier = next;
+                }
+                return Infinity;
+            };
+
+            // Loops: in each quarter, open up to quarterLoops walls that have
+            // open ground on both sides that is far apart by walking (at least
+            // 8 steps), so there's more than one way around.
+            for(const q of quarters) {
+                let made = 0;
+                for(let tries = 0; tries < 300 && made < this.world.quarterLoops; tries++) {
+                    const wx = rng.getUniformInt(q[0], q[2]), wy = rng.getUniformInt(q[1], q[3]);
+                    if(map[wx][wy] != '#') continue;
+                    const across = open(wx - 1, wy) && open(wx + 1, wy) && !open(wx, wy - 1) && !open(wx, wy + 1);
+                    const down = open(wx, wy - 1) && open(wx, wy + 1) && !open(wx - 1, wy) && !open(wx + 1, wy);
+                    if(!across && !down) continue;
+                    const [ax, ay, bx, by] = across ? [wx - 1, wy, wx + 1, wy] : [wx, wy - 1, wx, wy + 1];
+                    if(stepsBetween(ax, ay, bx, by, 8) < 8) continue;
+                    dig(wx, wy, false);
+                    if(room[ax][ay] || room[bx][by]) map[wx][wy] = '+';
+                    made++;
+                }
+            }
+
             // Join each quarter to its neighbours with a straight corridor
             // across the middle line, at the crossing that needs the shortest one.
             const links: [number, number, boolean][] = [[0, 1, true], [2, 3, true], [0, 2, false], [1, 3, false]];
@@ -160,6 +227,31 @@ class Arena {
                 best.forEach(([x, y]) => dig(x, y, false));
             }
             if(!joined) continue;
+
+            // A small hub room in the middle of the map, joined to each quarter
+            // by a straight corridor from one of its corners.
+            const hub = this.world.quarterHub;
+            if(hub > 0) {
+                const r = Math.floor(hub / 2);
+                for(let x = midX - r; x <= midX + r; x++) for(let y = midY - r; y <= midY + r; y++) dig(x, y, true);
+                for(const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+                    // Walk out from the hub's corner, along x or along y,
+                    // whichever reaches the quarter's open ground first.
+                    const cx = midX + sx * r, cy = midY + sy * r;
+                    let best: number[][] | null = null;
+                    for(const [dx, dy] of [[sx, 0], [0, sy]]) {
+                        let path: number[][] = [];
+                        for(let step = 1; step < size.x; step++) {
+                            const x = cx + dx * step, y = cy + dy * step;
+                            if(x <= 0 || y <= 0 || x >= size.x - 1 || y >= size.y - 1) { path = []; break; }
+                            if(open(x, y)) break;
+                            path.push([x, y]);
+                        }
+                        if(path.length > 0 && (!best || path.length < best.length)) best = path;
+                    }
+                    if(best) best.forEach(([x, y], k) => { dig(x, y, false); if(k == 0) map[x][y] = '+'; });
+                }
+            }
 
             // Every open tile must be reachable from every other.
             let floor = 0, start: number[] | null = null;
@@ -199,7 +291,14 @@ class Arena {
             if(apart.some(row => row.some(d => d > 0 && d < this.world.quarterNestSpacing))) continue;
             const average = apart.map(row => row.reduce((sum, d) => sum + d, 0) / (spots.length - 1));
             if(Math.max(...average) - Math.min(...average) > this.world.quarterBalance) continue;
+            // The hub, too, must be about as far from every nest.
+            if(hub > 0) {
+                const toHub = this.walkingDistances(new Vector(midX, midY));
+                const hubSteps = spots.map(s => toHub[s.x][s.y]);
+                if(hubSteps.some(d => d == Infinity) || Math.max(...hubSteps) - Math.min(...hubSteps) > this.world.quarterBalance) continue;
+            }
             this.nestSpots = spots;
+            this.quarters = quarters;
 
             // Starting items: the same item in each quarter, outside the home rooms.
             const sets = Math.round(this.world.startingItems / 4);
