@@ -37,6 +37,21 @@ class Arena {
     // [left, top, right, bottom]. Empty on an ordinary map.
     nestSpots: Vector[] = [];
     quarters: number[][] = [];
+    hubCenter: Vector | null = null;   // the middle of the hub room, if there is one
+
+    /**
+     * Places a hub prize: one of the most valuable kinds of treasure (picked
+     * at random from the top hubPrizeKinds), worth what new items are worth
+     * now, on the middle tile of the hub. Returns it, or null if there's no hub.
+     */
+    spawnHubPrize(progress: number): Item | null {
+        if(!this.hubCenter || this.world.treasures.length == 0) return null;
+        const kinds = this.world.treasures.slice().sort((a, b) => b.stats.worth - a.stats.worth).slice(0, Math.max(1, this.world.hubPrizeKinds));
+        const prize = structuredClone(kinds[rng.getUniformInt(0, kinds.length - 1)]);
+        prize.stats.worth = Math.round(prize.stats.worth * (1 + this.world.lateValueBonus * progress));
+        this.itemMap[this.hubCenter.x][this.hubCenter.y].push(prize);
+        return prize;
+    }
 
     /**
      * Places new items. On an ordinary map, one item anywhere. On a quarter
@@ -303,6 +318,7 @@ class Arena {
                 if(hubSteps.some(d => d == Infinity) || Math.max(...hubSteps) - Math.min(...hubSteps) > this.world.quarterBalance) continue;
             }
             this.nestSpots = spots;
+            this.hubCenter = hub > 0 ? new Vector(midX, midY) : null;
             this.quarters = quarters;
 
             // Starting items: the same item in each quarter, outside the home rooms.

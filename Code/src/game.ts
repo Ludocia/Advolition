@@ -1,5 +1,5 @@
 // A line in the spectator feed: a kill or a raid.
-type FeedEvent = { time: number, text: string, rgb: number[], parts?: { text: string, rgb: number[] }[], raid?: { raider: number, owner: number, items: number, worth: number, flash: MapEffect } };
+type FeedEvent = { time: number, text: string, rgb: number[], kind?: 'kill' | 'raid' | 'bank' | 'prize', parts?: { text: string, rgb: number[] }[], raid?: { raider: number, owner: number, items: number, worth: number, flash: MapEffect } };
 
 // A shot or raid shown on the spectator map for a while: `time` is when it
 // happened (gameTime) and `drawn` how many frames have shown it.
@@ -499,8 +499,8 @@ class Game {
 
     // Adds a line to the feed. `parts` colours the line piece by piece (for
     // example the raider's and the victim's names each in their own colour).
-    addToFeed(text: string, rgb: number[], parts?: { text: string, rgb: number[] }[]) {
-        this.events_feed.push({ time: this.gameTime, text: text, rgb: rgb, parts: parts });
+    addToFeed(text: string, rgb: number[], parts?: { text: string, rgb: number[] }[], kind?: 'kill' | 'raid' | 'bank' | 'prize') {
+        this.events_feed.push({ time: this.gameTime, text: text, rgb: rgb, parts: parts, kind: kind });
     }
 
     // A feed line naming two robots, each in its own colour.
@@ -525,7 +525,7 @@ class Game {
             last.raid.worth += worth;
             last.time = this.gameTime;
         } else {
-            this.addToFeed('', this.colourOf(raiderID));
+            this.addToFeed('', this.colourOf(raiderID), undefined, 'raid');
             last = this.events_feed[this.events_feed.length - 1];
             let flash = { pos: new Vector(owner.nest.x, owner.nest.y), rgb: this.colourOf(raiderID), text: '', time: this.gameTime, drawn: 0 };
             last.raid = { raider: raiderID, owner: ownerID, items: 1, worth: worth, flash: flash };
@@ -576,7 +576,7 @@ class Game {
                  : `${bank.items.length} items`;
         let text = `${robot.name} banked ${what} (+${worth})`;
         if(!bank.line) {
-            this.addToFeed(text, this.colourOf(robotID));
+            this.addToFeed(text, this.colourOf(robotID), undefined, 'bank');
             bank.line = this.events_feed[this.events_feed.length - 1];
         } else {
             // The bank's line moves up to be the newest.
@@ -597,8 +597,8 @@ class Game {
     // How long shots, raid flashes and kill marks stay on the spectator map, in ticks.
     static shotLife = 60;
     static flashLife = 120;
-    static markLife = 400;
-    marks: { pos: Vector, rgb: number[], time: number, drawn: number }[] = [];
+    static markLife = 800;
+    marks: { pos: Vector, rgb: number[], bounty: number, time: number, drawn: number }[] = [];
 
     // Whether a shot or flash should still be on the map. It is shown for its
     // life in ticks. At high speed one frame can cover many ticks, so it is
@@ -649,11 +649,23 @@ class Game {
             if(locked) this.paper.drawPadlock(left + robot.nest.x * tile + tile * 0.55, top + robot.nest.y * tile - tile * 0.3, tile * 0.6, this.colourOf(i));
         });
 
-        // Where robots were destroyed: a fading cross in the killer's colour.
+        // The hub: a gold ring around it, and a countdown to the next prize
+        // during the last 1,000 ticks before it appears.
+        const hub = this.arena.hubCenter, next = this.nextHubPrize();
+        if(hub && next >= 0 && next <= 1000) {
+            const cx = left + (hub.x + 0.5) * tile, cy = top + (hub.y + 0.5) * tile;
+            this.paper.drawRing(cx, cy, tile * 1.9, [255, 205, 50], 0.35 + 0.4 * (1 - next / 1000));
+            this.paper.drawText(cx, cy - tile * 2.1, `prize in ${next}`, [255, 205, 50], 'center', 'bold 12px Arial');
+        }
+
+        // Where robots were destroyed: a large cross in the killer's colour,
+        // outlined in black, with the bounty earned, fading over 800 ticks.
         this.marks = this.marks.filter(mark => this.isRecent(mark, Game.markLife));
         this.marks.forEach(mark => {
-            const alpha = Math.max(1 - (mark.time - this.gameTime) / Game.markLife, mark.drawn < 3 ? 0.7 : 0);
-            this.paper.drawText(left + (mark.pos.x + 0.5) * tile, top + (mark.pos.y + 0.85) * tile, '✕', mark.rgb, 'center', `bold ${Math.round(tile * 0.9)}px Arial`, alpha);
+            const alpha = Math.max(1 - 0.75 * (mark.time - this.gameTime) / Game.markLife, mark.drawn < 3 ? 0.8 : 0);
+            const cx = left + (mark.pos.x + 0.5) * tile, cy = top + (mark.pos.y + 0.5) * tile;
+            this.paper.drawCross(cx, cy, tile * 1.1, mark.rgb, alpha);
+            if(mark.bounty > 0) this.paper.drawText(cx, cy + tile * 1.25, `+${mark.bounty}`, mark.rgb, 'center', 'bold 12px Arial', alpha);
             mark.drawn ++;
         });
 
@@ -777,7 +789,15 @@ class Game {
         // Kills and raids, as ticks along the bottom in the colour of the robot
         // that made them.
         const at = (time: number) => x((this.duration - time) / this.scoreSampleTicks);
-        this.events_feed.forEach(event => this.paper.drawLine(at(event.time), chartBottom - 10, at(event.time), chartBottom, event.rgb, 0.8, 2));
+        // Each kind has its own mark: a cross for a kill, a tick for a raid, a
+        // dot for a big bank and a gold diamond for a hub prize.
+        this.events_feed.forEach(event => {
+            const ex = at(event.time);
+            if(event.kind == 'kill') this.paper.drawCross(ex, chartBottom - 7, 11, event.rgb, 0.9);
+            else if(event.kind == 'bank') this.paper.drawRobotDot(ex, chartBottom - 5, 3.5, event.rgb, '', 0.9);
+            else if(event.kind == 'prize') this.paper.drawText(ex, chartBottom - 1, '◆', event.rgb, 'center', 'bold 13px Arial', 0.9);
+            else this.paper.drawLine(ex, chartBottom - 10, ex, chartBottom, event.rgb, 0.8, 2);
+        });
 
         this.scoreHistory.forEach((history, i) => {
             for(let k = 1; k < history.length; k++) {
@@ -868,6 +888,7 @@ class Game {
     // 500: at ticks 1000, 3000, 5000, 7000 and 9000), so there are as many
     // items and the last set can still be collected.
     spawnItems() {
+        this.spawnHubPrizes();
         let interval = this.world.itemSpawnInterval;
         let elapsed = this.duration - this.gameTime;
         if(interval <= 0 || elapsed <= 0 || elapsed >= this.duration) return;   // (none on the last tick: nobody could reach it)
@@ -876,6 +897,30 @@ class Game {
         } else if(elapsed % interval == 0) {
             this.arena.spawnNewItems(elapsed / this.duration);
         }
+    }
+
+    // Hub prizes (see WorldData.hubPrizeStart), announced in the feed.
+    spawnHubPrizes() {
+        const start = this.world.hubPrizeStart, every = this.world.hubPrizeInterval;
+        const elapsed = this.duration - this.gameTime;
+        if(start <= 0 || every <= 0 || elapsed < start || elapsed >= this.duration || (elapsed - start) % every != 0) return;
+        const prize = this.arena.spawnHubPrize(elapsed / this.duration);
+        if(!prize) return;
+        const a = (/^[AEIOU]/.test(prize.name) ? 'an ' : 'a ') + prize.name;
+        const gold = [255, 205, 50];
+        this.addToFeed(`Prize: ${a} (worth ${prize.stats.worth}) appeared in the hub`, gold, undefined, 'prize');
+        const hub = this.arena.hubCenter!;
+        this.flashes = this.flashes.filter(f => this.isRecent(f, Game.flashLife));
+        this.flashes.push({ pos: new Vector(hub.x, hub.y), rgb: gold, text: `${prize.stats.worth}`, time: this.gameTime, drawn: 0 });
+    }
+
+    // Ticks until the next hub prize, or -1 if there's none to come.
+    nextHubPrize() {
+        const start = this.world.hubPrizeStart, every = this.world.hubPrizeInterval;
+        if(!this.arena.hubCenter || start <= 0 || every <= 0) return -1;
+        const elapsed = this.duration - this.gameTime;
+        const next = elapsed < start ? start : start + Math.ceil((elapsed - start + 1) / every) * every;
+        return next < this.duration ? next - elapsed : -1;
     }
 
     // Bring destroyed robots back respawnDelay ticks after they died, at their
@@ -1125,10 +1170,10 @@ class Game {
                 defender.isAlive = false;
                 defender.deathTime = this.gameTime;
                 this.marks = this.marks.filter(mark => this.isRecent(mark, Game.markLife));
-                this.marks.push({ pos: new Vector(defender.pos.x, defender.pos.y), rgb: this.colourOf(action.robotID), time: this.gameTime, drawn: 0 });
+                this.marks.push({ pos: new Vector(defender.pos.x, defender.pos.y), rgb: this.colourOf(action.robotID), bounty: bounty, time: this.gameTime, drawn: 0 });
 
                 // Drop items and clear the robot from the map.
-                while(defender.items.length > 0) this.dropItem(defender, 0);
+                while(defender.items.length > 0) this.dropItem(defender, 0, true);
                 this.arena.robotMap[defender.pos.x][defender.pos.y] = -1;
 
                 // Cancel any actions it still had queued.
@@ -1141,7 +1186,7 @@ class Game {
                 this.deaths[targetID] ++;
                 const bountyText = bounty > 0 ? ` (+${bounty} bounty)` : '';
                 this.addToFeed(`${attacker.name} destroyed ${defender.name}${bountyText}`, this.colourOf(action.robotID),
-                               this.feedParts(action.robotID, ' destroyed ', targetID, bountyText));
+                               this.feedParts(action.robotID, ' destroyed ', targetID, bountyText), 'kill');
             }
         }
     }
@@ -1570,11 +1615,13 @@ class Game {
         this.scanData[robotID].itemMap[robot.pos.x][robot.pos.y] = structuredClone(this.arena.itemMap[robot.pos.x][robot.pos.y]);
     }
 
-    dropItem(robot: RobotData, itemID: number) {
+    // Puts an item down on the robot's tile. When the robot is destroyed
+    // (`destroyed`), the log says it lost the item rather than dropped it.
+    dropItem(robot: RobotData, itemID: number, destroyed: boolean = false) {
         if(robot.items.length > itemID) {
             let location = robot.pos;
 
-            this.appendToLog(robot, this.gameTime, `drops its ${robot.items[itemID].name}`);
+            this.appendToLog(robot, this.gameTime, destroyed ? `Loses its ${robot.items[itemID].name} (destroyed)` : `Drops its ${robot.items[itemID].name}`);
 
             let item = robot.items.splice(itemID, 1)[0];
             item.isEquipped = false;
