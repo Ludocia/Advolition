@@ -204,11 +204,18 @@ class WorldData {
     quarterRoomChance = 0.35;
     quarterNestSpacing = 12;
     quarterBalance = 4;
+    // Walls opened inside each quarter to make loops, and the width of the
+    // hub room in the middle of the map (0 for none).
+    quarterLoops = 1;
+    quarterHub = 3;
+    // On a quarter map, new items come in matching sets of four, one per
+    // quarter. false places each anywhere.
+    quarterSpawnSets = true;
 
     // An item put down on a nest can't be taken by anyone but the nest's
     // owner for this many ticks, so banked loot doesn't bounce straight back
     // and forth between rival nests. 0 turns this off.
-    freshBankLock = 600;
+    freshBankLock = 1200;
 
     // Each point of ElectroMagnetic damage delays the target's current action
     // by this many ticks. Each action can only be slowed once, so repeated EM

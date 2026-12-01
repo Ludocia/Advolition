@@ -125,11 +125,11 @@ class Game {
                         const at = errorText.match(/^(.*) \(line (\d+)\)$/s);
                         let entry = errorText.startsWith('Program stopped') ? errorText
                             : at ? `Program error on line ${at[2]}: ${at[1]}` : `Program error: ${errorText}`;
+                        // Every error is logged (the log shows a repeat as "×N"), so a
+                        // program that fails every turn doesn't look like it failed once.
                         let robot = this.arena.robots[i];
-                        if(robot.logEntry[robot.logEntry.length - 1] != entry) {
-                            this.appendToLog(robot, this.gameTime, entry);
-                            console.error(`${robot.name}: ${errorText}`);
-                        }
+                        if(robot.logEntry[robot.logEntry.length - 1] != entry) console.error(`${robot.name}: ${errorText}`);
+                        this.appendToLog(robot, this.gameTime, entry);
                     }
 
                     let action = this.checkAction(i, result.action);
@@ -547,14 +547,19 @@ class Game {
     // robot's own nest within 200 ticks of each other are added up, and once
     // they come to bigBankWorth or more (or include treasure), the bank is
     // announced, such as "Pirate banked a Dragon Egg (+180)".
-    banks: { time: number, items: Item[], line: FeedEvent | null, flash: { pos: Vector, rgb: number[], text: string, time: number, drawn: number } }[] = [];
+    banks: { start: number, time: number, items: Item[], line: FeedEvent | null, flash: { pos: Vector, rgb: number[], text: string, time: number, drawn: number } }[] = [];
     static bigBankWorth = 50;
+
+    // Items each robot picked up from its own nest (putting one back down
+    // isn't announced as a bank).
+    takenFromOwnNest = new WeakSet<Item>();
 
     addBankToFeed(robotID: number, item: Item) {
         let robot = this.arena.robots[robotID];
         let bank = this.banks[robotID];
-        if(!bank || bank.time - this.gameTime > 200) {
-            bank = this.banks[robotID] = { time: this.gameTime, items: [], line: null,
+        // A bank collects drops less than 200 ticks apart, for at most 400 ticks.
+        if(!bank || bank.time - this.gameTime > 200 || bank.start - this.gameTime > 400) {
+            bank = this.banks[robotID] = { start: this.gameTime, time: this.gameTime, items: [], line: null,
                 flash: { pos: new Vector(robot.nest.x, robot.nest.y), rgb: this.colourOf(robotID), text: '', time: 0, drawn: 0 } };
         }
         bank.time = this.gameTime;
@@ -661,12 +666,17 @@ class Game {
         // taken floating up from it. Like shots, each is shown for at least 3 frames.
         const flashLife = Game.flashLife;
         this.flashes = this.flashes.filter(flash => this.isRecent(flash, flashLife));
-        this.flashes.forEach(flash => {
+        // Several flashes on the same nest (a bank and a raid) are stacked,
+        // the older ones above, so each number can be read.
+        const stacked = new Map<string, number>();
+        this.flashes.slice().sort((a, b) => a.time - b.time).forEach(flash => {
+            const key = `${flash.pos.x},${flash.pos.y}`, level = stacked.get(key) || 0;
+            stacked.set(key, level + 1);
             const age = Math.min(flash.time - this.gameTime, flashLife) / flashLife;
             const alpha = Math.max(1 - age, flash.drawn < 3 ? 0.8 : 0);
             const cx = left + (flash.pos.x + 0.5) * tile, cy = top + (flash.pos.y + 0.5) * tile;
             this.paper.drawRing(cx, cy, tile * (0.7 + 0.6 * age), flash.rgb, alpha);
-            this.paper.drawText(cx, cy - tile * (0.6 + 1.2 * age), flash.text, flash.rgb, 'center', 'bold 15px Arial', alpha);
+            this.paper.drawText(cx, cy - tile * (0.6 + 1.2 * age) - level * 17, flash.text, flash.rgb, 'center', 'bold 15px Arial', alpha);
             flash.drawn ++;
         });
         this.paper.drawFrame(left, top, size.x * tile, size.y * tile, [90, 90, 90]);
@@ -839,7 +849,7 @@ class Game {
     spawnItems() {
         let interval = this.world.itemSpawnInterval;
         let elapsed = this.duration - this.gameTime;
-        if(interval > 0 && elapsed > 0 && elapsed % interval == 0) this.arena.spawnItem(elapsed / this.duration);
+        if(interval > 0 && elapsed > 0 && elapsed % interval == 0) this.arena.spawnNewItem(elapsed / this.duration, elapsed / interval);
     }
 
     // Bring destroyed robots back respawnDelay ticks after they died, at their
@@ -1079,7 +1089,10 @@ class Game {
             // Any damage the armor couldn't absorb kills the robot.
             if(remaining > 0) {
                 // The attacker earns a bounty: a share of what the defender carried.
-                const carried = defender.items.reduce((sum, item) => sum + item.stats.worth, 0);
+                // Not on the defender's own nest, where everything it carried
+                // falls onto its pile and stays its own, so it loses nothing.
+                const onOwnNest = defender.pos.isEqualTo(defender.nest);
+                const carried = onOwnNest ? 0 : defender.items.reduce((sum, item) => sum + item.stats.worth, 0);
                 const bounty = Math.round(carried * this.world.bountyShare);
                 if(bounty > 0) this.arena.bounty[action.robotID] = (this.arena.bounty[action.robotID] || 0) + bounty;
 
@@ -1353,7 +1366,8 @@ class Game {
         if(itemID >= 0) {
             let item = robot.items[itemID];
             this.dropItem(robot, itemID);
-            if(robot.pos.isEqualTo(robot.nest)) this.addBankToFeed(event.robotID, item);
+            if(robot.pos.isEqualTo(robot.nest) && !this.takenFromOwnNest.has(item)) this.addBankToFeed(event.robotID, item);
+            this.takenFromOwnNest.delete(item);
             this.setActionResult(event.robotID, 'drop');
         } else {
             this.setActionResult(event.robotID, 'drop', this.missingItem(event.action));
@@ -1390,6 +1404,10 @@ class Game {
         if(choice.itemID >= 0) {
             let item = this.arena.itemMap[location.x][location.y].splice(choice.itemID, 1)[0];
             delete item.lockedUntil;
+            // Remember items a robot picks up from its own nest: putting them
+            // back isn't a new bank.
+            if(location.isEqualTo(this.arena.robots[event.robotID].nest)) this.takenFromOwnNest.add(item);
+            else this.takenFromOwnNest.delete(item);
             this.arena.robots[event.robotID].items.push(item);
             
             // Write to event log.
