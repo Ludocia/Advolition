@@ -167,6 +167,25 @@ class Paper {
         this.ctx.lineWidth = 1;
         this.ctx.globalAlpha = 1.0;
     }
+    // A cross (where a robot was destroyed), in a colour with a black outline.
+    drawCross(cx, cy, size, rgb, alpha = 1) {
+        const h = size / 2;
+        this.ctx.globalAlpha = alpha;
+        this.ctx.lineCap = 'round';
+        for (const [colour, width] of [['black', Math.max(4, size * 0.32)], [this.rgbStringFromArray(rgb), Math.max(2, size * 0.18)]]) {
+            this.ctx.strokeStyle = colour;
+            this.ctx.lineWidth = width;
+            this.ctx.beginPath();
+            this.ctx.moveTo(cx - h, cy - h);
+            this.ctx.lineTo(cx + h, cy + h);
+            this.ctx.moveTo(cx + h, cy - h);
+            this.ctx.lineTo(cx - h, cy + h);
+            this.ctx.stroke();
+        }
+        this.ctx.lineCap = 'butt';
+        this.ctx.lineWidth = 1;
+        this.ctx.globalAlpha = 1.0;
+    }
     // A small padlock (for a nest holding items that are still locked).
     drawPadlock(x, y, size, rgb, alpha = 1) {
         this.ctx.globalAlpha = alpha;
