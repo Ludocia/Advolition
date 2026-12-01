@@ -462,6 +462,7 @@ class Game {
                 let counts = new Map<string, number>();
                 this.arena.itemMap[loc.x][loc.y].forEach(item => {
                     let label = item.stats.worth > 0 ? item.name : `${item.name} (no value)`;
+                    if(item.lockedUntil !== undefined && this.gameTime > item.lockedUntil) label += ' (locked)';
                     counts.set(label, (counts.get(label) || 0) + 1);
                 });
                 let lines = [...counts].map(([name, count]) => count > 1 ? `${name} ×${count}` : name);
@@ -593,9 +594,11 @@ class Game {
         this.flashes.push(flash);
     }
 
-    // How long shots and raid flashes stay on the spectator map, in ticks.
+    // How long shots, raid flashes and kill marks stay on the spectator map, in ticks.
     static shotLife = 60;
     static flashLife = 120;
+    static markLife = 400;
+    marks: { pos: Vector, rgb: number[], time: number, drawn: number }[] = [];
 
     // Whether a shot or flash should still be on the map. It is shown for its
     // life in ticks. At high speed one frame can cover many ticks, so it is
@@ -638,8 +641,21 @@ class Game {
             }
         }
 
-        // Nests, as squares in each robot's colour.
-        robots.forEach((robot, i) => this.paper.drawSquare(left + robot.nest.x * tile, top + robot.nest.y * tile, tile, this.colourOf(i), 2));
+        // Nests, as squares in each robot's colour, with a padlock while
+        // items on them are still locked to everyone but their owner.
+        robots.forEach((robot, i) => {
+            this.paper.drawSquare(left + robot.nest.x * tile, top + robot.nest.y * tile, tile, this.colourOf(i), 2);
+            const locked = this.arena.itemMap[robot.nest.x][robot.nest.y].some(item => item.lockedUntil !== undefined && this.gameTime > item.lockedUntil);
+            if(locked) this.paper.drawPadlock(left + robot.nest.x * tile + tile * 0.55, top + robot.nest.y * tile - tile * 0.3, tile * 0.6, this.colourOf(i));
+        });
+
+        // Where robots were destroyed: a fading cross in the killer's colour.
+        this.marks = this.marks.filter(mark => this.isRecent(mark, Game.markLife));
+        this.marks.forEach(mark => {
+            const alpha = Math.max(1 - (mark.time - this.gameTime) / Game.markLife, mark.drawn < 3 ? 0.7 : 0);
+            this.paper.drawText(left + (mark.pos.x + 0.5) * tile, top + (mark.pos.y + 0.85) * tile, '✕', mark.rgb, 'center', `bold ${Math.round(tile * 0.9)}px Arial`, alpha);
+            mark.drawn ++;
+        });
 
         // Shots from the last 60 ticks, fading out. At high speed a frame can
         // cover many ticks, so every shot is also shown for at least 3 frames.
@@ -846,10 +862,20 @@ class Game {
     }
 
     // Every itemSpawnInterval ticks, place a new random item on the map.
+    // New items: one every itemSpawnInterval ticks. On a quarter map with
+    // quarterSpawnSets they come as a set of four (one per quarter) every
+    // four intervals, halfway through each stretch of four (with the default
+    // 500: at ticks 1000, 3000, 5000, 7000 and 9000), so there are as many
+    // items and the last set can still be collected.
     spawnItems() {
         let interval = this.world.itemSpawnInterval;
         let elapsed = this.duration - this.gameTime;
-        if(interval > 0 && elapsed > 0 && elapsed % interval == 0) this.arena.spawnNewItem(elapsed / this.duration, elapsed / interval);
+        if(interval <= 0 || elapsed <= 0 || elapsed >= this.duration) return;   // (none on the last tick: nobody could reach it)
+        if(this.arena.quarters.length == 4 && this.world.quarterSpawnSets) {
+            if(elapsed % (4 * interval) == 2 * interval) this.arena.spawnNewItems(elapsed / this.duration);
+        } else if(elapsed % interval == 0) {
+            this.arena.spawnNewItems(elapsed / this.duration);
+        }
     }
 
     // Bring destroyed robots back respawnDelay ticks after they died, at their
@@ -1098,6 +1124,8 @@ class Game {
 
                 defender.isAlive = false;
                 defender.deathTime = this.gameTime;
+                this.marks = this.marks.filter(mark => this.isRecent(mark, Game.markLife));
+                this.marks.push({ pos: new Vector(defender.pos.x, defender.pos.y), rgb: this.colourOf(action.robotID), time: this.gameTime, drawn: 0 });
 
                 // Drop items and clear the robot from the map.
                 while(defender.items.length > 0) this.dropItem(defender, 0);

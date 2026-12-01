@@ -104,10 +104,16 @@ class MyRobot extends Program {
         if (!target) target = this.nearest(myData, here, (x, y) =>
             !(x === home.x && y === home.y) && myData.itemMap[x][y].some(i => i.stats.worth > 0));
         if (!target) target = this.nearest(myData, here, (x, y) => this.isFrontier(myData, me, x, y));
+        // 7. Nothing left to explore? New items keep appearing, so patrol:
+        //    go and look at the nearest place we haven't seen for a while.
+        if (!target) target = this.nearest(myData, here, (x, y) => this.isStale(myData, me, x, y));
         if (!target) target = home;
         if (target.isEqualTo(here)) return new Scan();
 
-        let route = findPath(myData, target);
+        // Walk around other robots if we can (a robot sitting on its nest
+        // won't move), else straight through, else through unscanned tiles.
+        let route = findPath(myData, target, false, true);
+        if (route.length === 0) route = findPath(myData, target);
         if (route.length === 0) route = findPath(myData, target, true);   // try through unscanned tiles
         if (route.length === 0) { this.skip.add(target.x + ',' + target.y); return new Scan(); }
         return new Move(route[0]);
@@ -125,6 +131,14 @@ class MyRobot extends Program {
             }
         }
         return best;
+    }
+
+    // A tile we can walk on that we last scanned more than 1,000 ticks ago
+    // (gameTime counts down, so that's a scanTime more than 1,000 above it).
+    isStale(myData, me, x, y) {
+        const tile = myData.tileMap[x][y];
+        if (tile < 0 || !me.stats.permissiveTerrain.includes(myData.tiles[tile].name)) return false;
+        return myData.scanTime[x][y] - myData.gameTime > 1000;
     }
 
     // A tile we can walk on with an unscanned tile next to it.
@@ -315,6 +329,16 @@ new MyRobot();
             }
         }
         updateBattleButton();
+        updateSaveCard(i);
+    }
+
+    // A robot that can't battle can't be saved as a card (fix it first).
+    function updateSaveCard(i: number) {
+        const v = views[i];
+        if (!v || !slots[i].code) return;
+        const noCard = !!(v.card.parentElement as HTMLElement).hidden;
+        v.saveCard.disabled = noCard || !!broken[i];
+        v.saveCard.title = broken[i] ? "This robot can't battle yet, so it can't be saved as a card." : '';
     }
 
     /**
@@ -378,7 +402,7 @@ new MyRobot();
             await Cards.draw(v.card, slot.code);
             (v.card.parentElement as HTMLElement).hidden = false;
             v.placeholder.hidden = true;
-            v.saveCard.disabled = false;
+            updateSaveCard(i);
         } catch (e) {
             // Too big for a card: it can still battle, it just can't be saved as one.
             (v.card.parentElement as HTMLElement).hidden = true;

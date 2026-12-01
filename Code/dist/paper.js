@@ -167,6 +167,21 @@ class Paper {
         this.ctx.lineWidth = 1;
         this.ctx.globalAlpha = 1.0;
     }
+    // A small padlock (for a nest holding items that are still locked).
+    drawPadlock(x, y, size, rgb, alpha = 1) {
+        this.ctx.globalAlpha = alpha;
+        this.ctx.strokeStyle = this.rgbStringFromArray(rgb);
+        this.ctx.fillStyle = this.rgbStringFromArray(rgb);
+        this.ctx.lineWidth = Math.max(1.5, size * 0.16);
+        this.ctx.beginPath();
+        this.ctx.arc(x + size / 2, y + size * 0.42, size * 0.26, Math.PI, 2 * Math.PI);
+        this.ctx.stroke();
+        this.ctx.fillRect(x + size * 0.15, y + size * 0.42, size * 0.7, size * 0.5);
+        this.ctx.fillStyle = 'black';
+        this.ctx.fillRect(x + size * 0.45, y + size * 0.55, size * 0.1, size * 0.2);
+        this.ctx.lineWidth = 1;
+        this.ctx.globalAlpha = 1.0;
+    }
     drawSquare(x, y, size, rgb, width = 2) {
         this.ctx.globalAlpha = 1.0;
         this.ctx.strokeStyle = this.rgbStringFromArray(rgb);

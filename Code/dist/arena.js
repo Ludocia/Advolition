@@ -33,34 +33,24 @@ class Arena {
     nestSpots = [];
     quarters = [];
     /**
-     * Places the nth new item of the game (n = 1, 2, ...). On an ordinary map
-     * it goes anywhere. On a quarter map new items come in runs of four: the
-     * same item once in each quarter, one quarter at a time. Each is worth
-     * what that item is worth when it appears. Each run starts in a different quarter,
-     * so no quarter always gets the new item first.
+     * Places new items. On an ordinary map, one item anywhere. On a quarter
+     * map (with quarterSpawnSets), a set of four: the same item, of the same
+     * worth, once in each quarter, all at the same moment. Returns where
+     * they went.
      */
-    lateItem = null;
-    spawnNewItem(progress, n) {
+    spawnNewItems(progress) {
         if (this.quarters.length != 4 || !this.world.quarterSpawnSets)
-            return this.spawnItem(progress);
-        const k = (n - 1) % 4, run = Math.floor((n - 1) / 4);
-        const q = this.quarters[(k + run) % 4];
-        const inside = (x, y) => x >= q[0] && x <= q[2] && y >= q[1] && y <= q[3];
-        const pos = this.spawnItem(progress, inside);
-        const pile = this.itemMap[pos.x][pos.y];
-        const rise = 1 + this.world.lateValueBonus * progress;
-        if (k == 0 || !this.lateItem) {
-            // Remember the run's item at its base worth (before the late rise).
-            this.lateItem = structuredClone(pile[pile.length - 1]);
-            this.lateItem.stats.worth = this.lateItem.stats.worth / rise;
-        }
-        else {
-            // The same item, worth what it's worth now (later items are worth more).
-            const item = structuredClone(this.lateItem);
-            item.stats.worth = Math.round(item.stats.worth * rise);
-            pile[pile.length - 1] = item;
-        }
-        return pos;
+            return [this.spawnItem(progress)];
+        let first = null;
+        return this.quarters.map(q => {
+            const pos = this.spawnItem(progress, (x, y) => x >= q[0] && x <= q[2] && y >= q[1] && y <= q[3]);
+            const pile = this.itemMap[pos.x][pos.y];
+            if (first)
+                pile[pile.length - 1] = structuredClone(first);
+            else
+                first = pile[pile.length - 1];
+            return pos;
+        });
     }
     generateMap() {
         if (this.world.quarterMaps && this.generateQuarterMap())
@@ -189,28 +179,54 @@ class Arena {
                 }
                 return Infinity;
             };
-            // Loops: in each quarter, open up to quarterLoops walls that have
-            // open ground on both sides that is far apart by walking (at least
-            // 8 steps), so there's more than one way around.
+            // Loops: in each quarter, dig up to quarterLoops short straight
+            // passages (1 to 4 tiles of wall) between two open spots that are
+            // far apart by walking (at least 8 steps), so there's more than one
+            // way around. Every quarter must get at least one (a map where one
+            // can't is tried again); more are added where there's room.
+            let looped = true;
             for (const q of quarters) {
                 let made = 0;
-                for (let tries = 0; tries < 300 && made < this.world.quarterLoops; tries++) {
-                    const wx = rng.getUniformInt(q[0], q[2]), wy = rng.getUniformInt(q[1], q[3]);
-                    if (map[wx][wy] != '#')
+                for (let tries = 0; tries < 600 && made < this.world.quarterLoops; tries++) {
+                    // From an open tile, through 1-4 wall tiles in a straight
+                    // line, to another open tile, all inside the quarter.
+                    const ax = rng.getUniformInt(q[0], q[2]), ay = rng.getUniformInt(q[1], q[3]);
+                    if (!open(ax, ay))
                         continue;
-                    const across = open(wx - 1, wy) && open(wx + 1, wy) && !open(wx, wy - 1) && !open(wx, wy + 1);
-                    const down = open(wx, wy - 1) && open(wx, wy + 1) && !open(wx - 1, wy) && !open(wx + 1, wy);
-                    if (!across && !down)
+                    const [dx, dy] = [[1, 0], [-1, 0], [0, 1], [0, -1]][rng.getUniformInt(0, 3)];
+                    let wall = [], end = null;
+                    for (let k = 1; k <= 5; k++) {
+                        const x = ax + dx * k, y = ay + dy * k;
+                        if (x < q[0] || x > q[2] || y < q[1] || y > q[3])
+                            break;
+                        if (open(x, y)) {
+                            end = [x, y];
+                            break;
+                        }
+                        // The passage mustn't brush past other open ground.
+                        if (open(x + dy, y + dx) || open(x - dy, y - dx))
+                            break;
+                        wall.push([x, y]);
+                    }
+                    if (!end || wall.length == 0 || wall.length > 4)
                         continue;
-                    const [ax, ay, bx, by] = across ? [wx - 1, wy, wx + 1, wy] : [wx, wy - 1, wx, wy + 1];
-                    if (stepsBetween(ax, ay, bx, by, 8) < 8)
+                    if (stepsBetween(ax, ay, end[0], end[1], 8) < 8)
                         continue;
-                    dig(wx, wy, false);
-                    if (room[ax][ay] || room[bx][by])
-                        map[wx][wy] = '+';
+                    wall.forEach(([x, y]) => dig(x, y, false));
+                    // A doorway where the passage meets a room.
+                    if (room[ax][ay])
+                        map[wall[0][0]][wall[0][1]] = '+';
+                    if (room[end[0]][end[1]])
+                        map[wall[wall.length - 1][0]][wall[wall.length - 1][1]] = '+';
                     made++;
                 }
+                if (made < Math.min(1, this.world.quarterLoops)) {
+                    looped = false;
+                    break;
+                }
             }
+            if (!looped)
+                continue;
             // Join each quarter to its neighbours with a straight corridor
             // across the middle line, at the crossing that needs the shortest one.
             const links = [[0, 1, true], [2, 3, true], [0, 2, false], [1, 3, false]];

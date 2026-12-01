@@ -2,7 +2,7 @@
 //
 // @description Arms up with the best guns it finds, then hunts robots that are carrying loot, since destroying them pays a bounty. Picks up what they drop, and limps home to repair when hurt.
 // @designer Advolition samples
-// @version 1.2
+// @version 1.3
 // @colour lime
 // @traits Hunter, Retaliator, Collector, Railgun
 //
@@ -10,8 +10,9 @@
 //   1. Keeps Scanner and Armor equipped, plus the two strongest guns it has
 //      (Railgun, then Blaster, then Ion Gun).
 //   2. Looks for guns first. Then hunts the nearest robot its latest scan
-//      found that carries loot and isn't spawn-protected: closes in, and
-//      fires while it's within 4 tiles.
+//      found that carries loot, isn't spawn-protected and isn't on or next
+//      to its own nest (destroying a robot on its nest pays no bounty):
+//      closes in, and fires while it's within 4 tiles.
 //   3. Collects loot that drops, banks it, and repairs at home when its
 //      armor runs low.
 //   4. Fights back when shot: fires at the shooter if it can see it, and
@@ -49,7 +50,11 @@ class BountyHunter extends Program {
 
         const hit = this.noteDanger(d, me, here, 600);
         const hurt = me.stats.armor < 25;
-        if (hit && !hurt) {
+        // Hurt, but shot by a robot we can see that has even less armor? Keep
+        // fighting rather than turn our back on it.
+        const shooterSeen = hit ? d.robots[me.lastHit.attackerID] : null;
+        const winning = shooterSeen && shooterSeen.lastScan === d.scanTime[here.x][here.y] && shooterSeen.stats.armor < me.stats.armor;
+        if (hit && (!hurt || winning)) {
             const shooter = this.shooter(d, me, here);
             if (shooter) return new Attack(shooter);
             const ahead = new Vector(Math.max(0, Math.min(d.mapSize.x - 1, here.x + 4 * me.lastHit.direction.x)),
@@ -79,7 +84,10 @@ class BountyHunter extends Program {
                 if (!r || d.gameTime > r.protectedUntil) continue;
                 const carrying = r.items.reduce((sum, i) => sum + i.stats.worth, 0);
                 const distance = here.getDistanceTo(new Vector(x, y));
-                if (carrying > 0 && distance < preyDistance) { prey = new Vector(x, y); preyDistance = distance; }
+                // Destroying a robot on its own nest pays no bounty, so leave
+                // alone any that is on its nest or right next to it.
+                const nearItsNest = Math.max(Math.abs(r.nest.x - x), Math.abs(r.nest.y - y)) <= 2;
+                if (carrying > 0 && !nearItsNest && distance < preyDistance) { prey = new Vector(x, y); preyDistance = distance; }
             }
         }
         if (prey && preyDistance <= 4) return new Attack(prey);
@@ -150,7 +158,8 @@ class BountyHunter extends Program {
 
     // One step toward a target, giving up on targets with no route.
     goTo(d, target) {
-        let route = findPath(d, target);
+        let route = findPath(d, target, false, true);   // around other robots if we can
+        if (route.length === 0) route = findPath(d, target);
         if (route.length === 0) route = findPath(d, target, true);   // try through unscanned tiles
         if (route.length === 0) { this.skip.add(target.x + ',' + target.y); return new Scan(); }
         return new Move(route[0]);

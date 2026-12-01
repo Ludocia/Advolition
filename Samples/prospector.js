@@ -2,7 +2,7 @@
 //
 // @description Hunts treasure. It weighs each find's worth against how far away it is and how heavy it is, and hurries heavy prizes like Golden Statues and Dragon Eggs straight home.
 // @designer Advolition samples
-// @version 1.0
+// @version 1.1
 // @colour orange
 // @traits Treasure Seeker, Collector, Banker, Explorer
 //
@@ -12,6 +12,8 @@
 //      (distance + 3 x bulk), so light, valuable treasure comes first.
 //   3. Banks loot at its nest once it carries 60 or more, or anything heavy.
 //   4. Keeps away from places it was shot from, and goes home in time.
+//   5. With nothing left to explore, patrols: new items keep appearing, so
+//      it goes to look at the nearest place it hasn't seen for a while.
 
 class Prospector extends Program {
     constructor() {
@@ -69,6 +71,7 @@ class Prospector extends Program {
             }
         }
         if (!target) target = this.nearest(d, here, (x, y) => this.isFrontier(d, me, x, y));
+        if (!target) target = this.nearest(d, here, (x, y) => this.isStale(d, me, x, y));
         if (!target) return atHome ? new Scan() : this.goTo(d, home);
         return this.goTo(d, target);
     }
@@ -104,6 +107,14 @@ class Prospector extends Program {
         return null;
     }
 
+    // A tile we can walk on that we last scanned more than 1,000 ticks ago
+    // (gameTime counts down).
+    isStale(d, me, x, y) {
+        const tile = d.tileMap[x][y];
+        if (tile < 0 || !me.stats.permissiveTerrain.includes(d.tiles[tile].name)) return false;
+        return d.scanTime[x][y] - d.gameTime > 1000;
+    }
+
     // A tile we can walk on with an unscanned tile next to it.
     isFrontier(d, me, x, y) {
         const tile = d.tileMap[x][y];
@@ -119,7 +130,8 @@ class Prospector extends Program {
 
     // One step toward a target, giving up on targets with no route.
     goTo(d, target) {
-        let route = findPath(d, target);
+        let route = findPath(d, target, false, true);   // around other robots if we can
+        if (route.length === 0) route = findPath(d, target);
         if (route.length === 0) route = findPath(d, target, true);   // try through unscanned tiles
         if (route.length === 0) { this.skip.add(target.x + ',' + target.y); return new Scan(); }
         return new Move(route[0]);

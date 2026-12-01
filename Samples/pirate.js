@@ -2,7 +2,7 @@
 //
 // @description Raids other robots' nests while their owners are away, then sails home with the loot. It won't stay to fight a nest's owner, and leaves locked nests alone.
 // @designer Advolition samples
-// @version 1.1
+// @version 1.2
 // @colour magenta
 // @traits Raider, Collector, Banker
 //
@@ -130,7 +130,8 @@ class Pirate extends Program {
 
     // One step toward a target, giving up on targets with no route.
     goTo(d, target) {
-        let route = findPath(d, target);
+        let route = findPath(d, target, false, true);   // around other robots if we can
+        if (route.length === 0) route = findPath(d, target);
         if (route.length === 0) route = findPath(d, target, true);   // try through unscanned tiles
         if (route.length === 0) { this.skip.add(target.x + ',' + target.y); return new Scan(); }
         return new Move(route[0]);

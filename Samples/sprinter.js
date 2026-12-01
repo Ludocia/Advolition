@@ -2,7 +2,7 @@
 //
 // @description Travels light: banks its Blaster and Armor at home on the first turns, so it moves almost twice as fast, then dashes out for light, valuable items and away from other robots.
 // @designer Advolition samples
-// @version 1.0
+// @version 1.1
 // @colour sky
 // @traits Evasive, Treasure Seeker, Banker
 //
@@ -119,7 +119,8 @@ class Sprinter extends Program {
 
     // One step toward a target, giving up on targets with no route.
     goTo(d, target) {
-        let route = findPath(d, target);
+        let route = findPath(d, target, false, true);   // around other robots if we can
+        if (route.length === 0) route = findPath(d, target);
         if (route.length === 0) route = findPath(d, target, true);   // try through unscanned tiles
         if (route.length === 0) { this.skip.add(target.x + ',' + target.y); return new Scan(); }
         return new Move(route[0]);

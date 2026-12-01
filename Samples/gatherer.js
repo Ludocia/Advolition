@@ -3,7 +3,7 @@
 // @description Explores the dungeon, collects items and banks them on its nest,
 //   fights back when shot, and always makes it home before time runs out.
 // @designer Advolition samples
-// @version 1.1
+// @version 1.2
 // @colour red
 // @traits Collector, Banker, Explorer, Retaliator
 //
@@ -15,8 +15,13 @@
 //      items on your nest count toward your score even if you're destroyed later.
 //   5. Picks up any item on its tile.
 //   6. Goes home when it's carrying enough loot.
-//   7. Walks to the nearest item it knows about.
+//   7. Walks to the nearest item it knows about. That includes items lying
+//      on other robots' nests, once their lock has run out: taking those is
+//      a raid. It skips items that are still locked (lockedUntil) and tiles
+//      another robot is standing on.
 //   8. Explores toward the nearest unscanned area.
+//   9. With nothing left to find, patrols: new items keep appearing, so it
+//      goes to look at the nearest place it hasn't seen for a while.
 // It scans every few steps so its map stays fresh.
 //
 // Copy this file and change it to make your own robot. Load it into a slot in
@@ -90,7 +95,7 @@ class Gatherer extends Program {
         if (atHome && loot.length > 0) return new Drop(loot[0].name);
 
         // 5. Pick up items on this tile (but not ones we banked on our nest).
-        const itemsHere = myData.itemMap[here.x][here.y];
+        const itemsHere = myData.itemMap[here.x][here.y].filter(i => this.canTake(myData, i));
         if (!atHome && !this.gone.has(key(here)) && itemsHere.length > 0 && me.items.length < me.stats.maxCarry) {
             return new Take(itemsHere[0].name);
         }
@@ -102,12 +107,19 @@ class Gatherer extends Program {
 
         // 7. Walk to the nearest known item.
         const item = this.nearest(myData, here, (x, y) =>
-            myData.itemMap[x][y].length > 0 && !(x === home.x && y === home.y) && !this.gone.has(x + ',' + y));
+            myData.itemMap[x][y].some(i => this.canTake(myData, i)) && !(x === home.x && y === home.y) &&
+            !this.gone.has(x + ',' + y) && (myData.robotMap[x][y] < 0 || myData.robotMap[x][y] === myData.myID));
         if (item) return this.goTo(myData, item);
 
         // 8. Explore: walk to the nearest known tile next to an unscanned one.
         const frontier = this.nearest(myData, here, (x, y) => this.isFrontier(myData, me, x, y));
         if (frontier) return this.goTo(myData, frontier);
+
+        // 9. Patrol: the nearest place we last saw more than 1,000 ticks ago
+        //    (gameTime counts down, so its scanTime is over 1,000 above it).
+        const stale = this.nearest(myData, here, (x, y) =>
+            this.isWalkable(myData, me, x, y) && myData.scanTime[x][y] - myData.gameTime > 1000);
+        if (stale) return this.goTo(myData, stale);
 
         // Nothing left to find: go home and keep watch.
         if (!atHome) return this.step(routeHome, home);
@@ -137,7 +149,8 @@ class Gatherer extends Program {
 
     // Walk one step toward a target, marking it unreachable if there's no route.
     goTo(myData, target) {
-        let route = findPath(myData, target);
+        let route = findPath(myData, target, false, true);   // around other robots if we can
+        if (route.length === 0) route = findPath(myData, target);
         if (route.length === 0) route = findPath(myData, target, true);   // try through unscanned tiles
         if (route.length === 0) {
             this.unreachable.add(target.x + ',' + target.y);
@@ -163,6 +176,18 @@ class Gatherer extends Program {
             }
         }
         return best;
+    }
+
+    // Whether we may take an item: not one just banked on another robot's
+    // nest (until gameTime falls to its lockedUntil, only that nest's owner can).
+    canTake(myData, item) {
+        return item.lockedUntil === undefined || myData.gameTime <= item.lockedUntil;
+    }
+
+    // A tile we know we can walk on.
+    isWalkable(myData, me, x, y) {
+        const tile = myData.tileMap[x][y];
+        return tile >= 0 && me.stats.permissiveTerrain.includes(myData.tiles[tile].name);
     }
 
     // A tile we can walk on that has an unscanned neighbour.

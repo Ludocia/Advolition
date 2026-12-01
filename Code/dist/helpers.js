@@ -10,10 +10,12 @@
  * Move along it with `new Move(path[0])`.
  *
  * Unscanned tiles are avoided unless `allowUnknown` is true. Other robots
- * aren't taken into account. Diagonal steps take longer, so the route prefers
+ * are only avoided if `avoidRobots` is true: then tiles where the robot's
+ * map shows another robot (as of its scans) are treated as blocked, except
+ * the target itself. Diagonal steps take longer, so the route prefers
  * straight steps when they're just as short.
  */
-function findPath(myData, target, allowUnknown = false) {
+function findPath(myData, target, allowUnknown = false, avoidRobots = false) {
     const me = myData.robots[myData.myID];
     const width = myData.mapSize.x, height = myData.mapSize.y;
     const sx = Math.round(me.pos.x), sy = Math.round(me.pos.y);
@@ -24,6 +26,8 @@ function findPath(myData, target, allowUnknown = false) {
         return [];
     const canEnter = (x, y) => {
         const tile = myData.tileMap[x][y];
+        if (avoidRobots && !(x == tx && y == ty) && myData.robotMap[x][y] >= 0 && myData.robotMap[x][y] != myData.myID)
+            return false;
         if (tile < 0)
             return allowUnknown;
         return me.stats.permissiveTerrain.includes(myData.tiles[tile].name);
