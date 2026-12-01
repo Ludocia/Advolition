@@ -48,7 +48,7 @@ class Arena {
         if(!this.hubCenter || this.world.treasures.length == 0) return null;
         const kinds = this.world.treasures.slice().sort((a, b) => b.stats.worth - a.stats.worth).slice(0, Math.max(1, this.world.hubPrizeKinds));
         const prize = structuredClone(kinds[rng.getUniformInt(0, kinds.length - 1)]);
-        prize.stats.worth = Math.round(prize.stats.worth * (1 + this.world.lateValueBonus * progress));
+        prize.stats.worth = Math.max(1, Math.round(prize.stats.worth * (1 + this.world.lateValueBonus * progress) * this.world.hubPrizeScale));
         this.itemMap[this.hubCenter.x][this.hubCenter.y].push(prize);
         return prize;
     }

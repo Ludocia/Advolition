@@ -218,9 +218,10 @@ class WorldData {
     // into the game, every hubPrizeInterval ticks, one of the hubPrizeKinds
     // most valuable kinds of treasure appears in the middle of the hub.
     // Every nest is about as far from the hub. hubPrizeStart 0 turns this off.
-    hubPrizeStart = 7000;
-    hubPrizeInterval = 1000;
+    hubPrizeStart = 5000;
+    hubPrizeInterval = 500;
     hubPrizeKinds = 3;
+    hubPrizeScale = 0.15;  // multiplies each prize's worth: small, so a prize is worth a detour but doesn't decide the game
 
     // An item put down on a nest can't be taken by anyone but the nest's
     // owner for this many ticks, so banked loot doesn't bounce straight back
