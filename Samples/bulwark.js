@@ -2,7 +2,7 @@
 //
 // @description Builds a fortress: stacks Armor and shields, works only close to home, and stands guard on its nest whenever another robot comes near.
 // @designer Advolition samples
-// @version 1.0
+// @version 1.1
 // @colour teal
 // @traits Guard, Armor, Shields, Collector
 //
@@ -127,7 +127,8 @@ class Bulwark extends Program {
 
     // One step toward a target, giving up on targets with no route.
     goTo(d, target) {
-        let route = findPath(d, target);
+        let route = findPath(d, target, false, true);   // around other robots if we can
+        if (route.length === 0) route = findPath(d, target);
         if (route.length === 0) route = findPath(d, target, true);   // try through unscanned tiles
         if (route.length === 0) { this.skip.add(target.x + ',' + target.y); return new Scan(); }
         return new Move(route[0]);

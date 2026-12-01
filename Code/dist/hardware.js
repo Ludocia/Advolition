@@ -161,12 +161,14 @@ class WorldData {
     quarterRoomChance = 0.35;
     quarterNestSpacing = 12;
     quarterBalance = 4;
-    // Walls opened inside each quarter to make loops, and the width of the
-    // hub room in the middle of the map (0 for none).
+    // Loops dug inside each quarter (every quarter gets at least one if this
+    // is 1 or more; more only where there's room), and the width of the hub
+    // room in the middle of the map (0 for none).
     quarterLoops = 1;
     quarterHub = 3;
     // On a quarter map, new items come in matching sets of four, one per
-    // quarter. false places each anywhere.
+    // quarter at the same moment, every 4 x itemSpawnInterval ticks. false
+    // places one anywhere every itemSpawnInterval.
     quarterSpawnSets = true;
     // An item put down on a nest can't be taken by anyone but the nest's
     // owner for this many ticks, so banked loot doesn't bounce straight back

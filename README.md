@@ -23,7 +23,7 @@ The game has three screens: the home page, **the workshop** and **the arena**. *
 
 When you're ready, press **Start battle**. **The arena** then runs the battle with every loaded robot:
 - **Restart battle** starts a new battle with the same robots, and **Stop** ends it.
-- **Pause** and **Speed** (1x to 20x, or Max: as fast as your computer can go) control playback. **Skip to next event** plays on quickly to the next kill or raid, even while paused.
+- **Pause** and **Speed** (1x to 20x, or Max: as fast as your computer can go) control playback. **Skip to next event** plays on quickly to the next kill, raid or big bank, even while paused.
 - **Download logs** saves every robot's full log from the current or last battle as a text file.
 - **Run** (the test bench) plays 10, 25 or 50 full battles without animating them, then shows each robot's wins, average score (± its uncertainty), score range, kills, deaths and program errors. One battle is mostly luck (the map and where the nests are), so use this to tell whether a change really made your robot better. Tick **Same maps** to use the same set of maps every time, so you can compare two versions of a robot fairly. The arena then shows the last battle's final screen.
 - **Back to the workshop** ends the battle and returns to the workshop.
@@ -32,19 +32,19 @@ In the arena, the top of the screen is the spectator view:
 - **The whole map** as it really is. Each robot is a numbered dot in its own colour, and each nest is a square outline in the same colour. Item piles show how many items they hold, and shots appear as lines that end in a ring (a white ring is a hit). At high speeds every shot stays on screen for at least 3 frames. Piles that hold only respawn kit, which is worth nothing, are drawn faded, and the "On Ground" list marks such items "(no value)".
 - **A scoreboard**, sorted by score. It shows each robot's score, the worth banked on its nest, the worth it's carrying, its kills and deaths, and whether it's home, out exploring, or waiting to respawn.
 - **A worth chart** showing, for each robot, the score it would have if it were home: banked items plus everything it's carrying. Unlike the score itself, this doesn't drop every time a robot leaves its nest, so changes in the lead are real.
-- **A feed of the latest kills, raids and big banks**, newest first, each with the tick it happened, and with both robots' names in their colours. A raid is a robot taking valuable items from another robot's nest; several items taken in a row are combined into one line. A big bank is a robot putting down treasure, or 50 or more worth, on its own nest, such as "Pirate banked a Dragon Egg (+180)" (items it just picked up from that nest don't count again). On the map, a raided nest flashes in the raider's colour with the worth taken, and a nest flashes in its owner's colour with the worth banked. These events are also marked along the bottom of the worth chart.
+- **A feed of the latest kills, raids and big banks**, newest first, each with the tick it happened, and with both robots' names in their colours. A raid is a robot taking valuable items from another robot's nest; several items taken in a row are combined into one line. A big bank is a robot putting down treasure, or 50 or more worth, on its own nest, such as "Pirate banked a Dragon Egg (+180)" (items it just picked up from that nest don't count again). On the map, a raided nest flashes in the raider's colour with the worth taken, and a nest flashes in its owner's colour with the worth banked. A padlock on a nest means items on it are still locked (only their owner can take them), and a fading ✕ marks where a robot was destroyed, in the colour of the robot that destroyed it. These events are also marked along the bottom of the worth chart.
 - **All kills, raids and big banks**, under the arena, lists every one since the start of the battle.
 
 Below that, each robot has its own panel showing its stats, its event log, a map of what it has scanned (the robot only knows what's on this map), its inventory, and any items on the ground beneath it.
 
 Seven sample robots are included, as scripts and as cards, each with a different style of play:
-- **Gatherer** ([script](Samples/gatherer.js), [card](Samples/cards/Gatherer-v1.1.png)) explores, collects items, banks them on its nest, fights back when shot, and heads home before time runs out. It's commented step by step, so it's a good starting point for your own robot.
-- **Sentinel** ([script](Samples/sentinel.js), [card](Samples/cards/Sentinel-v1.4.png)) stays home, scans, and shoots any robot its latest scan found, scanning again after a miss.
-- **Prospector** ([script](Samples/prospector.js), [card](Samples/cards/Prospector-v1.0.png)) is a treasure hunter: it picks loot by worth against distance and weight, and hurries heavy prizes straight home.
-- **Pirate** ([script](Samples/pirate.js), [card](Samples/cards/Pirate-v1.1.png)) raids other robots' nests while their owners are away, and leaves locked nests alone.
-- **Bounty Hunter** ([script](Samples/bounty-hunter.js), [card](Samples/cards/BountyHunter-v1.2.png)) arms up with the best guns it finds and hunts robots carrying loot for their bounties, going home to repair when hurt. When shot from out of sight, it closes in the way the shot came from.
-- **Bulwark** ([script](Samples/bulwark.js), [card](Samples/cards/Bulwark-v1.0.png)) stacks Armor and shields, collects close to home, and guards its nest from intruders.
-- **Sprinter** ([script](Samples/sprinter.js), [card](Samples/cards/Sprinter-v1.0.png)) banks its Blaster and Armor to move almost twice as fast, grabs light treasure, and runs from other robots. It can't fight, so it dies more often.
+- **Gatherer** ([script](Samples/gatherer.js), [card](Samples/cards/Gatherer-v1.2.png)) explores, collects items, banks them on its nest, fights back when shot, and heads home before time runs out. It also takes unlocked items from other robots' nests (raids), and patrols for new items once it has explored everything. It's commented step by step, so it's a good starting point for your own robot.
+- **Sentinel** ([script](Samples/sentinel.js), [card](Samples/cards/Sentinel-v1.5.png)) stays home, scans, and shoots any robot its latest scan found, scanning again after a miss. When shot by a robot it can't see, it fires back the way the shot came.
+- **Prospector** ([script](Samples/prospector.js), [card](Samples/cards/Prospector-v1.1.png)) is a treasure hunter: it picks loot by worth against distance and weight, and hurries heavy prizes straight home. Once it has explored everything, it patrols for new items.
+- **Pirate** ([script](Samples/pirate.js), [card](Samples/cards/Pirate-v1.2.png)) raids other robots' nests while their owners are away, and leaves locked nests alone.
+- **Bounty Hunter** ([script](Samples/bounty-hunter.js), [card](Samples/cards/BountyHunter-v1.3.png)) arms up with the best guns it finds and hunts robots carrying loot for their bounties (but not ones on or next to their own nest, where destroying them pays nothing), going home to repair when hurt unless it's winning the fight. When shot from out of sight, it closes in the way the shot came from.
+- **Bulwark** ([script](Samples/bulwark.js), [card](Samples/cards/Bulwark-v1.1.png)) stacks Armor and shields, collects close to home, and guards its nest from intruders.
+- **Sprinter** ([script](Samples/sprinter.js), [card](Samples/cards/Sprinter-v1.1.png)) banks its Blaster and Armor to move almost twice as fast, grabs light treasure, and runs from other robots. It can't fight, so it dies more often.
 
 An older experimental robot, Tobor, is at [`Code/dist/tobor.js`](Code/dist/tobor.js).
 
@@ -81,9 +81,9 @@ Share the image file itself where you can: sites that shrink images a lot or re-
 
 ## The dungeon
 Each game builds a new 25×25 dungeon of rooms and corridors, **a quarter at a time**:
-- Each quarter has a 5×5 **home room**, placed at random in the outer half of the quarter, with a nest spot in its middle. A robot sitting on its nest is in the middle of a room, so it never blocks a way through.
+- Each quarter has a 5×5 **home room**, placed at random in the outer half of the quarter, with a nest spot in its middle. A robot sitting on its nest is in the middle of a room, so there is always a way around it (though `findPath` only takes it if you ask it to avoid robots; see "findPath").
 - Corridors and rooms grow out from the home room at random, until the quarter has as much open ground as every other quarter.
-- Inside each quarter, a wall between two far-apart open spots is opened up, so there's more than one way around.
+- Inside each quarter, a short passage is dug between two open spots that are far apart by walking, so every quarter has at least one loop: there's more than one way around.
 - A corridor across each middle line joins every quarter to its two neighbours, and a small **hub** room in the middle of the map is joined to every quarter, so the whole dungeon is connected, with several loops.
 - Each quarter is made separately, so seeing your own quarter tells you nothing about the others.
 - Nests are out of each other's line of sight, at least 12 steps apart, and evenly spaced: each nest's average walking distance to the others, and its distance to the hub, are within 4 steps of every other nest's.
@@ -97,7 +97,7 @@ Each game builds a new 25×25 dungeon of rooms and corridors, **a quarter at a t
 | Door | `+` | Yes | No |
 | Nest | `@` | Yes | Yes |
 
-A grid space can hold one robot and any number of items. At the start of each game, items are scattered on floor tiles in sets of four, one of each set in every quarter, outside the home rooms (12 items in all; 10 on an ordinary dungeon), so every quarter starts with the same loot. After that, a new item appears every 500 ticks. On a quarter dungeon new items come in runs of four: the same item once in each quarter in turn, each worth what that item is worth when it appears, and each run starts in a different quarter. On an ordinary dungeon each new item appears anywhere on the floor.
+A grid space can hold one robot and any number of items. At the start of each game, items are scattered on floor tiles in sets of four, one of each set in every quarter, outside the home rooms (12 items in all; 10 on an ordinary dungeon), so every quarter starts with the same loot. After that, new items keep appearing. On a quarter dungeon they come in sets of four every 2,000 ticks (at ticks 1,000, 3,000, 5,000, 7,000 and 9,000): the same item, worth the same, appears at the same moment somewhere in each quarter, often inside the home room. On an ordinary dungeon one new item appears anywhere on the floor every 500 ticks.
 
 ## Time and movement rules
 - **Game length.** The game lasts 10,000 ticks. `gameTime` **counts down** from 10,000 to 0, so `myData.gameTime` is also the time you have left. A bigger `gameTime` means earlier, not later.
@@ -108,7 +108,7 @@ A grid space can hold one robot and any number of items. At the start of each ga
 - **Your own nest.** A robot stepping onto its own nest always gets in: if another robot is standing on it, the two swap places (the owner's log says "Takes back its nest from …", the other's "Pushed off …'s nest"). So no robot can lock another out of its nest by parking on it.
 - **Ties.** Actions that finish on the same tick happen in a random order, so no robot always goes first.
 - **Failed actions.** If an action can't be started (for example, equipping an item you don't have), nothing is queued and the program is called again on the next tick. `lastAction` says why.
-- **Memory.** Your map only updates when you scan, except the tile you're standing on: after you take or drop an item, or try to take one, your `itemMap` for that tile shows what's really there.
+- **Memory.** Your map only updates when you scan, except the tile you're standing on: after you take or drop an item, or try to take one, your `itemMap` for that tile shows what's really there. New items keep appearing all game, so once your robot has explored everything, it should keep going back to look at places it last scanned long ago (`myData.scanTime` says when you last saw each tile). A robot that just waits at home never sees them.
 
 ## Robots
 Every robot starts with:
@@ -209,7 +209,7 @@ Rule changes sometimes change the data your program gets. Robots saved as cards 
 
 - **Longer lock.** Freshly banked items are now locked for 1,200 ticks (it was 600).
 - **No bounty on a robot's own nest.** Destroying a robot standing on its own nest earns no bounty, since everything it carried stays on its pile.
-- **New items in sets of four.** On a quarter dungeon, new items come once in each quarter in turn.
+- **New items in sets of four.** On a quarter dungeon, each new item appears in all four quarters at once, every 2,000 ticks.
 - **New dungeons.** The dungeon is built a quarter at a time, with each nest in the middle of a 5×5 home room (see "The dungeon"). The mirrored dungeons of the previous version are gone, so a robot can no longer work out the whole map, or where the other nests are, from its own quarter.
 - **Shots are the same both ways.** If you can hit a robot, it can hit you back from where it stands. A shot stopped by a wall now fails with `blocked by Wall` instead of `missed`.
 - **Pointless actions fail.** Equipping an item that is already equipped, unequipping one that isn't, moving to the tile you're on, and `Say` with no text now fail at once (with the reasons in "Debugging your robot"), instead of using up a turn.
@@ -297,10 +297,10 @@ Indexes change when items move (equipping moves an item to the front of the inve
 Positions use the `Vector` class: `new Vector(x, y)`. `Move` and `Attack` targets are rounded to the nearest whole tile. It has helpers such as `add`, `subtract`, `isEqualTo`, `getDistanceTo` and `getPathTo` (the straight line a move or shot follows, ignoring walls).
 
 ### findPath
-`findPath(myData, target, allowUnknown)` returns the quickest walking route from your robot to `target`, as a list of steps, using what your robot knows about the map. It returns an empty list if there's no known route.
+`findPath(myData, target, allowUnknown, avoidRobots)` returns the quickest walking route from your robot to `target`, as a list of steps, using what your robot knows about the map. It returns an empty list if there's no known route.
 - Scanned walls are avoided. Unscanned tiles are avoided too, unless `allowUnknown` is `true`.
-- Other robots aren't taken into account.
-- Walk the route one step at a time: `new Move(findPath(myData, target)[0])`.
+- Other robots are only avoided if `avoidRobots` is `true`: then any tile where your map shows another robot (as of your latest scans) counts as blocked, except `target` itself. Without it, a route can lead straight through a robot standing still, such as one sitting on its nest, and your moves will bump into it.
+- Walk the route one step at a time: `new Move(findPath(myData, target)[0])`. A good habit is to try `findPath(myData, target, false, true)` first and fall back to `findPath(myData, target)` if it finds no route.
 
 ## Debugging your robot
 - **The on-screen log** shows each robot's last 10 events. The same event repeated in a row is shown once with a count, such as `Scans the area ×12`.
@@ -398,7 +398,7 @@ The late-game and combat settings are on `WorldData` in `Code/src/hardware.ts`:
 | Setting | Default | What it does |
 | ------- | ------- | ------------ |
 | `startingItems` | 10 | Items on the map at the start (on a quarter dungeon, rounded to a whole number of sets of four). |
-| `itemSpawnInterval` | 500 | Ticks between new random items. 0 turns this off. |
+| `itemSpawnInterval` | 500 | Ticks between new random items (on a quarter dungeon, sets of four come every 4 × this). 0 turns this off. |
 | `lateValueBonus` | 2 | New items' worth is multiplied by 1 + this × the fraction of the game gone. |
 | `treasureChanceStart`, `treasureChanceEnd` | 0.1, 0.6 | The chance that a new item is treasure, at the start and at the end of the game. |
 | `bountyShare` | 0.4 | The share of a destroyed robot's carried worth its attacker earns as a bounty. |
@@ -410,9 +410,9 @@ The late-game and combat settings are on `WorldData` in `Code/src/hardware.ts`:
 | `quarterRoomChance` | 0.35 | The chance that each new part of a quarter is a room rather than a corridor. |
 | `quarterNestSpacing` | 12 | The fewest steps between nests. |
 | `quarterBalance` | 4 | How much (in steps) the nests' average walking distances to each other, and to the hub, may differ. |
-| `quarterLoops` | 1 | Walls opened inside each quarter to make loops. |
+| `quarterLoops` | 1 | Loops dug inside each quarter. Every quarter gets at least one; more are added only where there's room (a quarter is small). 0 for none. |
 | `quarterHub` | 3 | The width of the hub room in the middle of the map. 0 for none. |
-| `quarterSpawnSets` | true | New items come in matching sets of four, one per quarter. false places each anywhere. |
+| `quarterSpawnSets` | true | New items come in matching sets of four, one per quarter at the same moment, every 4 × `itemSpawnInterval` ticks. false places one anywhere every `itemSpawnInterval`. |
 | `freshBankLock` | 1200 | Ticks after an item is put down on a nest during which only the nest's owner can take it. 0 turns this off. |
 | `nestRepairInterval` | 15 | Ticks per point of armor repaired, per Armor item, on the nest. 0 turns repair off. |
 | `emSlowPerDamage` | 1 | Ticks each point of ElectroMagnetic damage adds to the target's current action (once per action). |
