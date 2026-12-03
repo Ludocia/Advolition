@@ -213,6 +213,13 @@ async function runBench(count = 10, sameMaps = false) {
             <p class="hint">${sameMaps ? `The same ${count} maps are used every time you tick "Same maps", so you can compare two versions of a robot fairly.` : 'Each battle is on a new random map.'}
             Scores swing a lot from map to map: the ± is the uncertainty of the average (one standard error), so a difference smaller than about twice that may just be luck. The map below shows the last battle.</p>`;
     };
+    let played = 0;
+    const stopped = () => {
+        show(`Test bench: stopped after ${played} of ${count} battles`);
+        const e = document.getElementById('arena-empty');
+        if (e && !panel.hidden)
+            e.hidden = true;
+    };
     for (let n = 1; n <= count; n++) {
         show(`Test bench: battle ${n} of ${count}…`);
         if (sameMaps)
@@ -227,6 +234,7 @@ async function runBench(count = 10, sameMaps = false) {
             }
             if (runID != gameRunID) {
                 game.stop();
+                stopped();
                 return;
             }
         }
@@ -240,10 +248,12 @@ async function runBench(count = 10, sameMaps = false) {
                 await new Promise(r => setTimeout(r, 0)); // keep the page responsive
             if (runID != gameRunID) {
                 game.stop();
+                stopped();
                 return;
             }
         }
         game.stop();
+        played++;
         const scores = game.arena.robots.map((r, i) => game.arena.getScore(i));
         const best = Math.max(...scores);
         const winners = scores.filter(s => s === best).length;
@@ -346,7 +356,8 @@ async function runMatchup(name, code, opponentFile) {
     }
     const opponent = Cards.describe(opponentCode).name;
     const shownName = name === opponent ? `${name} (yours)` : name;
-    const mine = { scores: [], wins: 0, deaths: 0, kills: 0, lostOnDeath: 0, raidedFromMe: 0, raidedByMe: 0, notHome: 0, lootNotHome: 0, errors: 0 };
+    const mine = { scores: [], wins: 0, deaths: 0, kills: 0, lostOnDeath: 0, raidedFromMe: 0, raidedByMe: 0, notHome: 0, lostAway: 0, stuck: 0, errors: 0, firstError: '' };
+    const relocks = /\bexpiringItems\s*\(/.test(code); // does the robot already re-lock its pile?
     const theirs = { scores: [], wins: 0 };
     const failures = new Map();
     const problems = new Set();
@@ -360,13 +371,21 @@ async function runMatchup(name, code, opponentFile) {
         // The biggest leak, with where to learn about it.
         const leaks = [
             { worth: mine.lostOnDeath, tip: 'Your robot loses the most when it is destroyed while carrying loot. Avoid fights you would lose (duel), and run home when shot: see tutorial lesson 5 (Survivor).' },
-            { worth: mine.raidedFromMe, tip: 'Raiders take the most from your nest. Re-lock items whose lock is running out (expiringItems): see tutorial lesson 6 and "Defending your nest" in How to play.' },
-            { worth: mine.lootNotHome, tip: 'Your robot is often away from home with loot when the game ends. Head home in time (ticksToReach, timeForTrip): see tutorial lesson 4 (Timekeeper).' },
+            { worth: mine.raidedFromMe, tip: relocks
+                    ? 'Raiders take the most from your nest, even though your robot re-locks its items. It can only re-lock while it is home, so the locks run out while it is away. Come home before the first one does (nestUnlockIn), or bank less often and in bigger loads.'
+                    : 'Raiders take the most from your nest. Re-lock items whose lock is running out (expiringItems): see tutorial lesson 6 and "Defending your nest" in How to play.' },
+            { worth: mine.lostAway, tip: 'Your robot is often away from home when the game ends, so neither its loot nor its own worth count. Head home in time (ticksToReach, timeForTrip): see tutorial lesson 4 (Timekeeper).' },
         ].sort((a, b) => b.worth - a.worth);
-        const advice = !done ? '' : mine.errors > 0 ? 'Fix the program errors first: they cost your robot its turn. Its log shows the line.'
-            : leaks[0].worth / Math.max(1, games) >= 20 ? leaks[0].tip
-                : failed / Math.max(1, games) >= 20 ? 'Your robot repeats actions that fail. Check lastAction.reason (see "Debugging your robot" in How to play).'
-                    : 'No big leaks. To score more, find more: patrol for new items, race for hub prizes, or raid unlocked nests.';
+        const advice = !done ? '' : mine.errors > 0 ? `Fix the program errors first: they cost your robot its turn.${mine.firstError ? ` The first was "${mine.firstError}".` : ''} Its log shows the line.`
+            : mine.stuck / Math.max(1, games) >= 1000 ? 'Your robot spends a long time in one spot away from home, going nowhere. Battle it with "Show plans" ticked to see where it is trying to go (see "Showing your robot\'s plan" in How to play).'
+                : leaks[0].worth / Math.max(1, games) >= 20 ? leaks[0].tip
+                    : failed / Math.max(1, games) >= 20 ? 'Your robot repeats actions that fail. Check lastAction.reason (see "Debugging your robot" in How to play).'
+                        : 'No big leaks. To score more, find more: patrol for new items, race for hub prizes, or raid unlocked nests.';
+        const problemText = [...problems].map(p => `<p class="message error">${escapeHtml(p)}</p>`).join('');
+        if (games === 0) {
+            panel.innerHTML = `<h3>${heading}</h3>${problemText}`;
+            return;
+        }
         panel.innerHTML = `<h3>${heading}</h3>
             <table><thead><tr><th>Robot</th><th>Wins</th><th>Average score</th></tr></thead><tbody>
             <tr><td>${escapeHtml(shownName)}</td><td>${fmt(mine.wins)}</td><td>${games ? Math.round(avg(mine.scores)) + (games > 1 ? ' ± ' + Math.round(stdErr(mine.scores)) : '') : '–'}</td></tr>
@@ -376,13 +395,21 @@ async function runMatchup(name, code, opponentFile) {
             <table class="leaks"><tbody>
             ${row('Destroyed', `${fmt(Math.round(mine.deaths / Math.max(1, games) * 10) / 10)} times`, `dropping ${per(mine.lostOnDeath)} worth of loot`)}
             ${row('Raided from its nest', `${per(mine.raidedFromMe)} worth`, `(it raided ${per(mine.raidedByMe)} worth itself)`)}
-            ${row('Away from home at the end', `${mine.notHome} of ${games} games`, `with ${per(mine.lootNotHome)} worth of unbanked loot`)}
+            ${row('Away from home at the end', `${mine.notHome} of ${games} games`, `losing ${per(mine.lostAway)} worth (its loot and its own worth)`)}
+            ${row('Stuck in one spot', `${fmt(per(mine.stuck))} ticks`, 'away from home, for 1,000 ticks or more at a time')}
             ${row('Failed actions', `${fmt(Math.round(failed / Math.max(1, games) * 10) / 10)}`, topFailures)}
-            ${row('Program errors', `${mine.errors}`)}
+            ${row('Program errors', `${fmt(Math.round(mine.errors / games * 10) / 10)}`, mine.firstError ? `the first: ${escapeHtml(mine.firstError)}` : '')}
             </tbody></table>
             ${advice ? `<p class="message">${escapeHtml(advice)}</p>` : ''}
-            ${[...problems].map(p => `<p class="message error">${escapeHtml(p)}</p>`).join('')}
+            ${problemText}
             <p class="hint">${MATCHUP_GAMES} one-on-one battles on the same maps every time, so you can compare versions of your robot fairly. The ± is one standard error: a difference smaller than about twice that may just be luck. The map below shows the last battle.</p>`;
+    };
+    // Stopped, restarted or left mid-test: say so, rather than leave "battle n of 10…".
+    const stopped = () => {
+        show(`${escapeHtml(shownName)} vs ${escapeHtml(opponent)}: stopped after ${mine.scores.length} of ${MATCHUP_GAMES} battles`, false);
+        const e = document.getElementById('arena-empty');
+        if (e && !panel.hidden)
+            e.hidden = true;
     };
     for (let n = 1; n <= MATCHUP_GAMES; n++) {
         show(`${escapeHtml(shownName)} vs ${escapeHtml(opponent)}: battle ${n} of ${MATCHUP_GAMES}…`, false);
@@ -398,6 +425,7 @@ async function runMatchup(name, code, opponentFile) {
             }
             if (runID != gameRunID) {
                 game.stop();
+                stopped();
                 return;
             }
         }
@@ -431,15 +459,32 @@ async function runMatchup(name, code, opponentFile) {
         };
         lastGame = game;
         let ticks = 0;
+        // Stuck: staying within a step of one spot, away from home, for 1,000 ticks or more.
+        let anchor = { x: -9, y: -9 }, anchorTime = game.gameTime;
+        const checkStuck = (end) => {
+            const r = game.arena.robots[me];
+            const away = r.isAlive && !(r.pos.x === r.nest.x && r.pos.y === r.nest.y);
+            const moved = !away || Math.max(Math.abs(r.pos.x - anchor.x), Math.abs(r.pos.y - anchor.y)) > 1;
+            if (moved || end) {
+                if (anchorTime - game.gameTime >= 1000)
+                    mine.stuck += anchorTime - game.gameTime;
+                anchor = { x: r.pos.x, y: r.pos.y };
+                anchorTime = game.gameTime;
+            }
+        };
         while (game.gameTime > 0) {
             await game.run(false);
-            if (++ticks % 250 === 0)
+            if (++ticks % 25 === 0)
+                checkStuck(false);
+            if (ticks % 250 === 0)
                 await new Promise(r => setTimeout(r, 0));
             if (runID != gameRunID) {
                 game.stop();
+                stopped();
                 return;
             }
         }
+        checkStuck(true);
         game.stop();
         const scores = game.arena.robots.map((r, i) => game.arena.getScore(i));
         const other = 1 - me;
@@ -458,9 +503,12 @@ async function runMatchup(name, code, opponentFile) {
         if (!(robot.isAlive && robot.pos.x === robot.nest.x && robot.pos.y === robot.nest.y)) {
             mine.notHome++;
             if (robot.isAlive)
-                mine.lootNotHome += robot.items.filter(i => !i.isEquipped).reduce((s, i) => s + i.stats.worth, 0);
+                mine.lostAway += robot.stats.worth;
         }
-        mine.errors += (game.fullLogs[me] || []).filter(line => line.entry.startsWith('Program error')).reduce((sum, line) => sum + line.count, 0);
+        const errorLines = (game.fullLogs[me] || []).filter(line => line.entry.startsWith('Program error'));
+        mine.errors += errorLines.reduce((sum, line) => sum + line.count, 0);
+        if (!mine.firstError && errorLines.length)
+            mine.firstError = errorLines[0].entry.slice(0, 120);
     }
     rng.setSeed(Date.now());
     show(`${escapeHtml(shownName)} vs ${escapeHtml(opponent)}: ${mine.scores.length} battles`, true);

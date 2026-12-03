@@ -62,9 +62,11 @@ class Collector extends Program {
         const best = bestItem(myData);
         if (best) return this.goTo(myData, best.pos, best.item.name);
 
-        // 7. Otherwise explore, as in lesson 1.
+        // 7. Otherwise explore, as in lesson 1. Standing on the edge? Scan to
+        //    see past it (walking off and back would never uncover anything).
         const edge = nearestTile(myData, (x, y) => isFrontier(myData, x, y));
-        if (edge && !edge.isEqualTo(here)) return this.goTo(myData, edge, 'explore');
+        if (edge && edge.isEqualTo(here)) return new Scan();
+        if (edge) return this.goTo(myData, edge, 'explore');
 
         // Nothing to do: go home (and drop anything we found).
         return atHome ? new Scan() : this.goTo(myData, home, 'home');

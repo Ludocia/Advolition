@@ -41,7 +41,7 @@ class Survivor extends Program {
         const home = new Vector(me.nest.x, me.nest.y);
         const atHome = here.isEqualTo(home);
         const loot = lootItems(myData);
-        const hasTime = (target) => timeForTrip(myData, target) * 1.3 + 100 < myData.gameTime;
+        const hasTime = (target, extraBulk = 0) => timeForTrip(myData, target, extraBulk) * 1.3 + 100 < myData.gameTime;
 
         // 1. Equip the starting gear.
         for (const name of ['Scanner', 'Armor', 'Blaster']) {
@@ -66,7 +66,7 @@ class Survivor extends Program {
 
         // 5. Pick up a valuable item here.
         const itemHere = myData.itemMap[here.x][here.y].find(i => i.stats.worth > 0 && canTake(myData, here.x, here.y, i));
-        if (!atHome && itemHere && !fleeing && me.items.length < me.stats.maxCarry) return new Take(itemHere.name);
+        if (!atHome && itemHere && hasTime(here, itemHere.stats.bulk) && !fleeing && me.items.length < me.stats.maxCarry) return new Take(itemHere.name);
 
         // 6. Scan every few turns.
         if (this.turns % 4 === 1) return new Scan();
@@ -78,7 +78,7 @@ class Survivor extends Program {
 
         // 8. The best item, NEW: away from where we've been shot from.
         const best = bestItem(myData, { avoid: (x, y) => this.memory.isDangerous(myData, x, y) });
-        if (best && hasTime(best.pos)) return this.goTo(myData, best.pos, best.item.name);
+        if (best && hasTime(best.pos, best.item.stats.bulk)) return this.goTo(myData, best.pos, best.item.name);
 
         // 9. Explore.
         const edge = nearestTile(myData, (x, y) => isFrontier(myData, x, y));

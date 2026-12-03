@@ -62,7 +62,7 @@ class MyRobot extends Program {
         // Step 3. Time to go home? Items only score once they're on the nest,
         // so allow for the walk (with some to spare). From here on, we only
         // go somewhere if there's time to get there and back (hasTime).
-        const hasTime = (target) => timeForTrip(myData, target) * 1.3 + 100 < myData.gameTime;
+        const hasTime = (target, extraBulk = 0) => timeForTrip(myData, target, extraBulk) * 1.3 + 100 < myData.gameTime;
         if (!atHome && myData.gameTime < ticksToReach(myData, home, true) * 1.5 + 100) return this.goTo(myData, home, 'home');
 
         // Step 4. Bank: at home, drop everything we're carrying.
@@ -71,7 +71,7 @@ class MyRobot extends Program {
         // Step 5. Pick up a valuable item on this tile, if we're allowed to
         // (and a Take here hasn't just failed: the nest may be locked).
         const itemHere = myData.itemMap[here.x][here.y].find(i => i.stats.worth > 0 && canTake(myData, here.x, here.y, i));
-        if (!atHome && itemHere && !this.memory.takeFailedAt(myData, here.x, here.y) && me.items.length < me.stats.maxCarry) return new Take(itemHere.name);
+        if (!atHome && itemHere && hasTime(here, itemHere.stats.bulk) && !this.memory.takeFailedAt(myData, here.x, here.y) && me.items.length < me.stats.maxCarry) return new Take(itemHere.name);
 
         // Step 6. Look around every few turns (the map only updates when we scan).
         if (this.turns % 6 === 1) return new Scan();
@@ -85,7 +85,7 @@ class MyRobot extends Program {
         // away from where we were recently shot from, and from tiles where a
         // Take just failed.
         const best = bestItem(myData, { memory: this.memory, avoid: (x, y) => this.memory.isDangerous(myData, x, y) });
-        if (best && hasTime(best.pos)) return this.goTo(myData, best.pos, best.item.name);
+        if (best && hasTime(best.pos, best.item.stats.bulk)) return this.goTo(myData, best.pos, best.item.name);
 
         // Step 9. Explore: the nearest edge of the map we've seen. Standing on
         // it? Scan to see what's beyond.
