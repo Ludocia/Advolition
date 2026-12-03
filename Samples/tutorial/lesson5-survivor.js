@@ -59,7 +59,7 @@ class Survivor extends Program {
         }
 
         // 3. Time to go home?
-        if (!atHome && myData.gameTime < ticksToReach(myData, home, true) * 1.5 + 100) return this.goTo(myData, home);
+        if (!atHome && myData.gameTime < ticksToReach(myData, home, true) * 1.5 + 100) return this.goTo(myData, home, 'home');
 
         // 4. Bank.
         if (atHome && loot.length > 0) return new Drop(loot[0].name);
@@ -73,25 +73,26 @@ class Survivor extends Program {
 
         // 7. Go home when fleeing, NEW: or hurt (armor repairs at home), or with enough loot.
         if (fleeing || me.stats.armor < 30 || carriedWorth(myData) >= 60 || me.items.length >= me.stats.maxCarry) {
-            return atHome ? new Scan() : this.goTo(myData, home);
+            return atHome ? new Scan() : this.goTo(myData, home, 'home');
         }
 
         // 8. The best item, NEW: away from where we've been shot from.
         const best = bestItem(myData, { avoid: (x, y) => this.memory.isDangerous(myData, x, y) });
-        if (best && hasTime(best.pos)) return this.goTo(myData, best.pos);
+        if (best && hasTime(best.pos)) return this.goTo(myData, best.pos, best.item.name);
 
         // 9. Explore.
         const edge = nearestTile(myData, (x, y) => isFrontier(myData, x, y));
         if (edge && edge.isEqualTo(here)) return new Scan();
-        if (edge && hasTime(edge)) return this.goTo(myData, edge);
+        if (edge && hasTime(edge)) return this.goTo(myData, edge, 'explore');
 
         // 10. Patrol.
         const patrol = patrolTarget(myData);
-        if (patrol && hasTime(patrol)) return this.goTo(myData, patrol);
-        return atHome ? new Scan() : this.goTo(myData, home);
+        if (patrol && hasTime(patrol)) return this.goTo(myData, patrol, 'patrol');
+        return atHome ? new Scan() : this.goTo(myData, home, 'home');
     }
 
-    goTo(myData, target) {
+    goTo(myData, target, note) {
+        this.show(target, note);   // draws the route and note in the arena (Show plans)
         let route = findPath(myData, target, false, true);
         if (route.length === 0) route = findPath(myData, target);
         if (route.length === 0) route = findPath(myData, target, true);

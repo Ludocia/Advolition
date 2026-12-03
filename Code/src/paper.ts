@@ -192,6 +192,24 @@ class Paper {
         this.ctx.globalAlpha = 1.0;
     }
 
+    // A dotted line (a robot's planned route).
+    drawDotted(x1: number, y1: number, x2: number, y2: number, rgb: number[], alpha: number = 1) {
+        this.ctx.setLineDash([2, 4]);
+        this.drawLine(x1, y1, x2, y2, rgb, alpha, 2);
+        this.ctx.setLineDash([]);
+    }
+
+    // A small text label on a dark background, centred on x, with its bottom at y.
+    drawLabel(x: number, y: number, text: string, rgb: number[]) {
+        this.ctx.font = 'bold 11px Arial';
+        const w = this.ctx.measureText(text).width + 8;
+        this.ctx.globalAlpha = 0.8;
+        this.ctx.fillStyle = 'black';
+        this.ctx.fillRect(x - w / 2, y - 13, w, 13);
+        this.ctx.globalAlpha = 1.0;
+        this.drawText(x, y - 3, text, rgb, 'center', 'bold 11px Arial');
+    }
+
     // A cross (where a robot was destroyed), in a colour with a black outline.
     drawCross(cx: number, cy: number, size: number, rgb: number[], alpha: number = 1) {
         const h = size / 2;

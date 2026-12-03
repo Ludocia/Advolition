@@ -56,22 +56,25 @@ class Collector extends Program {
         if (this.turns % 3 === 1) return new Scan();
 
         // 5. NEW: carrying enough, or full? Go home.
-        if (carriedWorth(myData) >= 40 || me.items.length >= me.stats.maxCarry) return this.goTo(myData, home);
+        if (carriedWorth(myData) >= 40 || me.items.length >= me.stats.maxCarry) return this.goTo(myData, home, 'home');
 
         // 6. NEW: go to the best item we know of.
         const best = bestItem(myData);
-        if (best) return this.goTo(myData, best.pos);
+        if (best) return this.goTo(myData, best.pos, best.item.name);
 
         // 7. Otherwise explore, as in lesson 1.
         const edge = nearestTile(myData, (x, y) => isFrontier(myData, x, y));
-        if (edge && !edge.isEqualTo(here)) return this.goTo(myData, edge);
+        if (edge && !edge.isEqualTo(here)) return this.goTo(myData, edge, 'explore');
 
         // Nothing to do: go home (and drop anything we found).
-        return atHome ? new Scan() : this.goTo(myData, home);
+        return atHome ? new Scan() : this.goTo(myData, home, 'home');
     }
 
-    // NEW: walking is used so often that it gets its own method.
-    goTo(myData, target) {
+    // NEW: walking is used so often that it gets its own method. It also
+    // calls this.show(target, note): in the arena (with Show plans ticked)
+    // that draws the route the robot means to take and the note above it.
+    goTo(myData, target, note) {
+        this.show(target, note);   // draws the route and note in the arena (Show plans)
         const route = findPath(myData, target);
         return route.length > 0 ? new Move(route[0]) : new Scan();
     }

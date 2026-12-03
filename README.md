@@ -17,6 +17,7 @@ The game has three screens: the home page, **the workshop** and **the arena**. *
 - **Review code:** read and edit the robot's code. When you load a card, its code opens for review automatically, so you can see what you're about to run. Press **Apply changes** to use your edits; any edits you haven't applied are applied when you start a battle.
 - **Save as card:** save the robot as a card image to share (see "Robot cards" below).
 - **Save script:** save the robot's code as a `.js` file.
+- **Test against:** pick a sample robot to play 10 one-on-one battles against it (on the same maps every time, so you can compare versions of your robot). The arena then shows the wins and average scores, and where your robot's points went: worth it dropped when destroyed, worth raided from its nest, games it ended away from home with unbanked loot, its most common failed actions and any program errors. A tip at the end points to the biggest leak and where to learn how to fix it.
 - **Clear:** empty the slot.
 
 **Tutorial lessons** loads one of six tutorial robots into an empty slot, with its code open (see "Tutorial" below).
@@ -28,6 +29,7 @@ The game has three screens: the home page, **the workshop** and **the arena**. *
 When you're ready, press **Start battle**. **The arena** then runs the battle with every loaded robot:
 - **Restart battle** starts a new battle with the same robots, and **Stop** ends it.
 - **Pause** and **Speed** (1x to 20x, or Max: as fast as your computer can go) control playback. **Skip to next event** plays on quickly to the next kill, raid, big bank or hub prize, even while paused.
+- **Show plans** (ticked at first) draws what robots are thinking: the route each robot plans to take, as a dotted line in its colour ending in a ring, with a note above the robot. A robot's program chooses what to show with `this.show(target, note)` (see "Showing your robot's plan"). For a few hundred ticks after a robot uses `Say`, what it said appears above it too.
 - **Download logs** saves every robot's full log from the current or last battle as a text file.
 - **Run** (the test bench) plays 10, 25 or 50 full battles without animating them, then shows each robot's wins, average score (± its uncertainty), score range, kills, deaths and program errors. One battle is mostly luck (the map and where the nests are), so use this to tell whether a change really made your robot better. Tick **Same maps** to use the same set of maps every time, so you can compare two versions of a robot fairly. The arena then shows the last battle's final screen.
 - **Back to the workshop** ends the battle and returns to the workshop.
@@ -213,6 +215,7 @@ Starting positions are fair. Each nest is in the middle of its own quarter's hom
 Rule changes sometimes change the data your program gets. Robots saved as cards keep their old code, so check this list if a robot that used to work starts logging program errors.
 
 - **A scan with no Scanner equipped fails** with `no Scanner equipped` (it used to see only your own tile), and **an attack at your own tile fails** with `can't attack your own tile`. Like other failed actions, they take no time, and the program is called again on the next tick.
+- **`this.show(target, note)`** draws your robot's planned route and a note in the arena (see "Showing your robot's plan").
 - **Helpers.** Programs can now call built-in helpers for routes, exploring, choosing items, fighting and timing (see "Helpers"), and `myData.rules` gives the game's settings and schedule. A program that defines its own function or class with the same name as a helper (such as `Memory` or `canTake`) still works: its own version is used.
 - **Hub prizes.** Every 500 ticks from tick 5,000 to 9,500, a treasure (one of the three most valuable kinds, but worth only about 25 to 40, a little more the later it appears) is put on the middle tile of the hub, (12, 12). It's an ordinary item: scan the hub to see it and `Take` it there.
 - **Items lost on death are logged as lost.** A destroyed robot's log now says `Loses its <item> (destroyed)` for each item it had, instead of `drops its`, and a voluntary drop is logged as `Drops its <item>`.
@@ -410,6 +413,9 @@ If you call a helper with the wrong kind of argument, it throws an error that sa
 | `hubCenter(myData)` | The middle tile of the hub, where prizes appear, or `null` if there's no hub. |
 
 `myData.rules` holds the game's settings and schedule: `duration`, `freshBankLock`, `respawnDelay`, `respawnProtection`, `bountyShare`, `maxShieldBlock`, `nestRepairInterval`, `newItemTimes` and `hubPrizeTimes` (each a list of `gameTime` values, which count down), and `hub` (`{x, y}` or `null`).
+
+### Showing your robot's plan
+`this.show(target, note)`, called inside your program's `run`, tells the arena what your robot is up to. With **Show plans** ticked, the arena draws the route from your robot to `target` (as far as your robot knows the way) and `note` above it, such as `this.show(best.pos, 'Ruby')` or `this.show(home, 'home')`. The plan stays until you call `show` again; `this.show(null)` clears it. It only changes what spectators see, not how the game plays. The template and the tutorial lessons call it in their `goTo` method.
 
 ## Debugging your robot
 - **The on-screen log** shows each robot's last 10 events. The same event repeated in a row is shown once with a count, such as `Scans the area ×12`.
