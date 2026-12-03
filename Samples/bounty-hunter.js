@@ -2,7 +2,7 @@
 //
 // @description Arms up with the best guns it finds, then hunts robots that are carrying loot, since destroying them pays a bounty. Picks up what they drop, and limps home to repair when hurt.
 // @designer Advolition samples
-// @version 1.3
+// @version 1.4
 // @colour lime
 // @traits Hunter, Retaliator, Collector, Railgun
 //
@@ -158,6 +158,9 @@ class BountyHunter extends Program {
 
     // One step toward a target, giving up on targets with no route.
     goTo(d, target) {
+        // Show plans: draw the route, noted with what's there.
+        const nest = d.robots[d.myID].nest, pile = d.itemMap[target.x] ? d.itemMap[target.x][target.y] : null;
+        this.show(target, target.x === nest.x && target.y === nest.y ? 'home' : pile && pile.length ? pile[0].name : '');
         let route = findPath(d, target, false, true);   // around other robots if we can
         if (route.length === 0) route = findPath(d, target);
         if (route.length === 0) route = findPath(d, target, true);   // try through unscanned tiles

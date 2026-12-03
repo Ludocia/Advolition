@@ -219,7 +219,6 @@ class Game {
             ? `GAME OVER: ${winners[0]} wins with a score of ${best}`
             : `GAME OVER: Tie between ${winners.join(' and ')} with a score of ${best}`;
         this.paper.drawBanner(10, 22, text, [255, 215, 0]);
-        console.log(text);
     }
     displayRobotStats(robotID) {
         if (this.arena.robots[robotID].isDisplayed) {
@@ -1415,8 +1414,12 @@ class Game {
                 this.events.push(new GameEvent(robotID, action, this.gameTime - delay));
             }
             else {
-                // A robot that tries to take something learns what is really on its tile.
+                // A robot that tries to take something learns what is really on its tile,
+                // and, on a destroyed robot's nest, that its owner is destroyed (so
+                // canTake says no until the owner is back).
                 this.seeOwnTile(robotID);
+                if (choice.reason.startsWith('nest is locked'))
+                    this.learnNestOwner(robotID);
                 this.setActionResult(robotID, 'take', choice.reason);
             }
         }
@@ -1550,6 +1553,16 @@ class Game {
     }
     // A robot always knows what is on its own tile after it takes or drops
     // something there, so its item map doesn't go stale.
+    learnNestOwner(robotID) {
+        const here = this.arena.robots[robotID].pos;
+        this.arena.robots.forEach((owner, i) => {
+            if (i == robotID || !owner.nest.isEqualTo(here))
+                return;
+            const view = this.arena.publicView(owner);
+            view.lastScan = this.gameTime;
+            this.scanData[robotID].robots[i] = view;
+        });
+    }
     seeOwnTile(robotID) {
         let robot = this.arena.robots[robotID];
         if (!robot.isAlive)

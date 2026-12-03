@@ -115,7 +115,7 @@ class SandboxedBot implements Bot {
     // and the usual cause is a bracket that was opened and never closed.
     static withHint(message: string) {
         if(/Unexpected end of input/.test(message)) return message + ' (a closing } or ) may be missing)';
-        if(/Unexpected (identifier|token)/.test(message)) return message + ' (a } , ) or ; may be missing on or above this line)';
+        if(/Unexpected (identifier|token)/.test(message)) return message + ' (check this line and the one above: a word may be misspelled, such as iff for if, or a } , ) or ; may be missing)';
         return message;
     }
 
@@ -194,7 +194,7 @@ class SandboxedBot implements Bot {
         // directly, and then set as properties of the global object. A
         // program can therefore declare its own function or class with a
         // helper's name (its own version is used) without breaking the others.
-        const helpers = [checkArg, findPath, timeForTrip, expiringItems, nestUnlockIn, canWalk, distanceMap, walkingDistance, ticksToReach, nearestTile, isFrontier,
+        const helpers = [checkArg, checkFindOptions, findPath, timeForTrip, expiringItems, nestUnlockIn, canWalk, distanceMap, walkingDistance, ticksToReach, nearestTile, isFrontier,
             isStale, patrolTarget, nestOwner, canTake, lootItems, carriedWorth, findItems, bestItem, otherRobots,
             isOnOwnNest, canHit, hitDamage, duel, ticksUntilNewItems, hubCenter, ticksUntilHubPrize, Memory];
         const helperSource = `(function () {

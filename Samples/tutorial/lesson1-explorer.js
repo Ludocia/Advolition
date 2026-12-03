@@ -18,8 +18,9 @@
 //
 // TRY THIS
 // - Battle it alone (load only this robot) and watch it uncover the map.
-// - Change how often it scans (the `% 3` below). Scanning takes time, but
-//   the map only updates when you scan.
+// - Change how often it scans (the `% 3` in step 2). Scanning takes time,
+//   but the map only updates when you scan. Watch the small map in the
+//   robot's panel under the arena: it fills in faster or slower.
 //
 // NEXT: lesson 2 picks up the items it finds and brings them home.
 

@@ -8,6 +8,29 @@ var currentGame = null;
 var lastGame = null; // kept after stopping, for downloading its logs
 var gameRunID = 0;
 var gameTimer = 0;
+var testRunID = -1; // the gameRunID of a test bench or Test against run in progress
+// Greys out the arena buttons that would do nothing: Stop, Pause and Skip with
+// no battle running, Restart and Run with no robots, Download logs with no battle yet.
+function updateArenaControls() {
+    const running = (currentGame !== null && currentGame.gameTime > 0) || testRunID === gameRunID;
+    const hasRobots = battleRobots.length > 0 || Workshop.robots().length > 0;
+    const set = (id, enabled, why) => {
+        const button = document.getElementById(id);
+        if (!button)
+            return;
+        button.disabled = !enabled;
+        if (!enabled)
+            button.title = why;
+        else
+            button.removeAttribute('title');
+    };
+    set('stop', running, 'No battle is running');
+    set('pause', currentGame !== null && currentGame.gameTime > 0, 'No battle is running');
+    set('skip', currentGame !== null && currentGame.gameTime > 0, 'No battle is running');
+    set('run', hasRobots, 'Load robots in the workshop first');
+    set('bench-run', hasRobots, 'Load robots in the workshop first');
+    set('logs', lastGame !== null, 'No battle yet');
+}
 // The robots in the last battle started from the workshop, for "Restart battle".
 var battleRobots = [];
 // Playback controls: ticks played per frame, and whether the game is paused.
@@ -31,11 +54,34 @@ function showScreen() {
     if (name !== 'arena')
         stopGame();
     const empty = document.getElementById('arena-empty');
+    const bench = document.getElementById('bench');
     if (empty)
-        empty.hidden = !(name === 'arena' && battleRobots.length === 0 && !lastGame);
+        empty.hidden = !(name === 'arena' && battleRobots.length === 0 && !lastGame && (!bench || bench.hidden));
+    updateArenaControls();
     if (name === 'help')
         Help.load();
     window.scrollTo(0, 0);
+}
+// "Watch a battle": four sample robots, straight into the arena, without
+// touching the workshop's slots.
+async function watchSampleBattle() {
+    const files = ['gatherer.js', 'prospector.js', 'pirate.js', 'bounty-hunter.js'];
+    try {
+        const codes = await Promise.all(files.map(async (file) => {
+            const response = await fetch(`Samples/${file}`);
+            if (!response.ok)
+                throw new Error(response.statusText);
+            return response.text();
+        }));
+        battleRobots = codes.map(code => ({ name: Cards.describe(code).name, code: code }));
+    }
+    catch (e) {
+        alert("The sample robots couldn't be loaded here. They load on the live site.");
+        return;
+    }
+    if (location.hash !== '#arena')
+        location.hash = '#arena';
+    runGame();
 }
 function startBattle() {
     Workshop.applyPendingEdits(); // battle with the code the workshop shows
@@ -102,6 +148,7 @@ async function runGame() {
     }
     currentGame = game;
     lastGame = game;
+    updateArenaControls();
     // Game loop: every 10 ms, play gameSpeed ticks and draw the last one. At
     // Max speed (gameSpeed 0), play as many ticks as fit in 30 ms. "Skip to
     // the next event" plays at Max speed, without drawing, until the next kill
@@ -141,6 +188,7 @@ async function runGame() {
         else {
             // Game over: the final screen stays up and the programs are stopped.
             game.stop();
+            updateArenaControls();
         }
     };
     step();
@@ -196,6 +244,8 @@ async function runBench(count = 10, sameMaps = false) {
         location.hash = '#arena';
     stopGame();
     const runID = gameRunID;
+    testRunID = runID;
+    updateArenaControls();
     const panel = document.getElementById('bench');
     const empty = document.getElementById('arena-empty');
     if (empty)
@@ -277,6 +327,10 @@ async function runBench(count = 10, sameMaps = false) {
         lastGame.draw();
         showFeed(lastGame);
     }
+    if (testRunID === runID) {
+        testRunID = -1;
+        updateArenaControls();
+    }
 }
 const avg = (values) => values.length ? values.reduce((a, b) => a + b, 0) / values.length : -1;
 const stdErr = (values) => {
@@ -318,6 +372,7 @@ function stopGame() {
         currentGame.stop();
         currentGame = null;
     }
+    updateArenaControls();
 }
 // ---------------------------------------------------------------------------
 // Start-up.
@@ -337,6 +392,8 @@ async function runMatchup(name, code, opponentFile) {
         location.hash = '#arena';
     stopGame();
     const runID = gameRunID;
+    testRunID = runID;
+    updateArenaControls();
     const panel = document.getElementById('bench');
     const empty = document.getElementById('arena-empty');
     if (empty)
@@ -358,6 +415,7 @@ async function runMatchup(name, code, opponentFile) {
     const shownName = name === opponent ? `${name} (yours)` : name;
     const mine = { scores: [], wins: 0, deaths: 0, kills: 0, lostOnDeath: 0, raidedFromMe: 0, raidedByMe: 0, notHome: 0, lostAway: 0, stuck: 0, errors: 0, firstError: '' };
     const relocks = /\bexpiringItems\s*\(/.test(code); // does the robot already re-lock its pile?
+    const shows = /\bthis\.show\s*\(/.test(code); // does it draw its plans?
     const theirs = { scores: [], wins: 0 };
     const failures = new Map();
     const problems = new Set();
@@ -371,15 +429,18 @@ async function runMatchup(name, code, opponentFile) {
         // The biggest leak, with where to learn about it.
         const leaks = [
             { worth: mine.lostOnDeath, tip: 'Your robot loses the most when it is destroyed while carrying loot. Avoid fights you would lose (duel), and run home when shot: see tutorial lesson 5 (Survivor).' },
-            { worth: mine.raidedFromMe, tip: relocks
-                    ? 'Raiders take the most from your nest, even though your robot re-locks its items. It can only re-lock while it is home, so the locks run out while it is away. Come home before the first one does (nestUnlockIn), or bank less often and in bigger loads.'
-                    : 'Raiders take the most from your nest. Re-lock items whose lock is running out (expiringItems): see tutorial lesson 6 and "Defending your nest" in How to play.' },
-            { worth: mine.lostAway, tip: 'Your robot is often away from home when the game ends, so neither its loot nor its own worth count. Head home in time (ticksToReach, timeForTrip): see tutorial lesson 4 (Timekeeper).' },
+            // Raids count as a leak only for what the robot loses beyond what it raids itself.
+            { worth: Math.max(0, mine.raidedFromMe - mine.raidedByMe), tip: relocks
+                    ? `${opponent} takes more from your nest than your robot takes back, even though it re-locks its items. It can only re-lock while it is home, so the locks run out while it is away. Come home before the first lock runs out (the nestUnlockIn helper says when), or bank less often and in bigger loads.`
+                    : `${opponent} takes more from your nest than your robot takes back. Items you bank are only safe for 1,200 ticks; picking them up and putting them down again at home restarts that. Tutorial lesson 6 shows how (the expiringItems helper), and "Defending your nest" in How to play explains it.` },
+            { worth: mine.lostAway, tip: 'Your robot is often away from home when the game ends, so neither its loot nor its own worth count. Make it head home in time: tutorial lesson 4 (Timekeeper) shows how (the ticksToReach and timeForTrip helpers).' },
         ].sort((a, b) => b.worth - a.worth);
         const advice = !done ? '' : mine.errors > 0 ? `Fix the program errors first: they cost your robot its turn.${mine.firstError ? ` The first was "${mine.firstError}".` : ''} Its log shows the line.`
-            : mine.stuck / Math.max(1, games) >= 1000 ? 'Your robot spends a long time in one spot away from home, going nowhere. Battle it with "Show plans" ticked to see where it is trying to go (see "Showing your robot\'s plan" in How to play).'
+            : mine.stuck / Math.max(1, games) >= 1000 ? 'Your robot spends a long time in one spot away from home, going nowhere.' + (shows
+                ? ' Battle it with "Show plans" ticked to see where it is trying to go.'
+                : ' To see where it is trying to go, add this.show(target, \'a note\') before it moves (as the tutorial lessons from lesson 2 on do), then battle it with "Show plans" ticked.') + ' See "Showing your robot\'s plan" in How to play.'
                 : leaks[0].worth / Math.max(1, games) >= 20 ? leaks[0].tip
-                    : failed / Math.max(1, games) >= 20 ? 'Your robot repeats actions that fail. Check lastAction.reason (see "Debugging your robot" in How to play).'
+                    : failed / Math.max(1, games) >= 20 ? 'Your robot repeats actions that fail. Its log in the arena says why each one failed (in your program, me.lastAction.reason); see "Debugging your robot" in How to play.'
                         : 'No big leaks. To score more, find more: patrol for new items, race for hub prizes, or raid unlocked nests.';
         const problemText = [...problems].map(p => `<p class="message error">${escapeHtml(p)}</p>`).join('');
         if (games === 0) {
@@ -391,7 +452,7 @@ async function runMatchup(name, code, opponentFile) {
             <tr><td>${escapeHtml(shownName)}</td><td>${fmt(mine.wins)}</td><td>${games ? Math.round(avg(mine.scores)) + (games > 1 ? ' ± ' + Math.round(stdErr(mine.scores)) : '') : '–'}</td></tr>
             <tr><td>${escapeHtml(opponent)}</td><td>${fmt(theirs.wins)}</td><td>${games ? Math.round(avg(theirs.scores)) + (games > 1 ? ' ± ' + Math.round(stdErr(theirs.scores)) : '') : '–'}</td></tr>
             </tbody></table>
-            <h4>Where ${escapeHtml(shownName)}'s points went (per game)</h4>
+            <h4>Where ${escapeHtml(shownName)}'s points went (per game, over ${games} finished ${games === 1 ? 'battle' : 'battles'})</h4>
             <table class="leaks"><tbody>
             ${row('Destroyed', `${fmt(Math.round(mine.deaths / Math.max(1, games) * 10) / 10)} times`, `dropping ${per(mine.lostOnDeath)} worth of loot`)}
             ${row('Raided from its nest', `${per(mine.raidedFromMe)} worth`, `(it raided ${per(mine.raidedByMe)} worth itself)`)}
@@ -402,7 +463,7 @@ async function runMatchup(name, code, opponentFile) {
             </tbody></table>
             ${advice ? `<p class="message">${escapeHtml(advice)}</p>` : ''}
             ${problemText}
-            <p class="hint">${MATCHUP_GAMES} one-on-one battles on the same maps every time, so you can compare versions of your robot fairly. The ± is one standard error: a difference smaller than about twice that may just be luck. The map below shows the last battle.</p>`;
+            <p class="hint">${MATCHUP_GAMES} one-on-one battles on the same maps every time, so you can compare versions of your robot fairly. Scores change a lot from map to map, so the ± shows how far each average could be off by luck: a difference smaller than about twice the ± may be luck, not your change. The map below shows the last battle.</p>`;
     };
     // Stopped, restarted or left mid-test: say so, rather than leave "battle n of 10…".
     const stopped = () => {
@@ -434,26 +495,29 @@ async function runMatchup(name, code, opponentFile) {
             game.stop();
             break;
         }
-        // Count what this robot loses along the way.
+        // Count what this robot loses along the way. This battle's counts are
+        // added to the totals only when it finishes, so a stopped test shows
+        // the finished battles alone.
+        const tally = { lostOnDeath: 0, raidedFromMe: 0, raidedByMe: 0, stuck: 0, failures: new Map() };
         const dropItem = game.dropItem.bind(game);
         game.dropItem = (robot, itemID, destroyed = false) => {
             if (destroyed && robot.robotID === me && robot.items[itemID])
-                mine.lostOnDeath += robot.items[itemID].stats.worth;
+                tally.lostOnDeath += robot.items[itemID].stats.worth;
             dropItem(robot, itemID, destroyed);
         };
         const addRaid = game.addRaidToFeed.bind(game);
         game.addRaidToFeed = (raider, owner, worth) => {
             if (owner === me)
-                mine.raidedFromMe += worth;
+                tally.raidedFromMe += worth;
             if (raider === me)
-                mine.raidedByMe += worth;
+                tally.raidedByMe += worth;
             addRaid(raider, owner, worth);
         };
         const setResult = game.setActionResult.bind(game);
         game.setActionResult = (robotID, command, failure = '', log = true) => {
             if (robotID === me && failure && log && !failure.startsWith('Program')) {
                 const reason = `${command || 'action'}: ${failure.replace(/^(no|has no) \S.* (here|at index \d+)$/, '$1 such item $2')}`;
-                failures.set(reason, (failures.get(reason) || 0) + 1);
+                tally.failures.set(reason, (tally.failures.get(reason) || 0) + 1);
             }
             setResult(robotID, command, failure, log);
         };
@@ -467,7 +531,7 @@ async function runMatchup(name, code, opponentFile) {
             const moved = !away || Math.max(Math.abs(r.pos.x - anchor.x), Math.abs(r.pos.y - anchor.y)) > 1;
             if (moved || end) {
                 if (anchorTime - game.gameTime >= 1000)
-                    mine.stuck += anchorTime - game.gameTime;
+                    tally.stuck += anchorTime - game.gameTime;
                 anchor = { x: r.pos.x, y: r.pos.y };
                 anchorTime = game.gameTime;
             }
@@ -499,6 +563,11 @@ async function runMatchup(name, code, opponentFile) {
             theirs.wins += 0.5;
         }
         mine.deaths += game.deaths[me];
+        mine.lostOnDeath += tally.lostOnDeath;
+        mine.raidedFromMe += tally.raidedFromMe;
+        mine.raidedByMe += tally.raidedByMe;
+        mine.stuck += tally.stuck;
+        tally.failures.forEach((n, reason) => failures.set(reason, (failures.get(reason) || 0) + n));
         const robot = game.arena.robots[me];
         if (!(robot.isAlive && robot.pos.x === robot.nest.x && robot.pos.y === robot.nest.y)) {
             mine.notHome++;
@@ -515,5 +584,9 @@ async function runMatchup(name, code, opponentFile) {
     if (lastGame) {
         lastGame.draw();
         showFeed(lastGame);
+    }
+    if (testRunID === runID) {
+        testRunID = -1;
+        updateArenaControls();
     }
 }

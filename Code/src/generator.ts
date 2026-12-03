@@ -178,7 +178,6 @@ class Room extends Feature {
 	}
 
 	debug() {
-		console.log("room", this._x1, this._y1, this._x2, this._y2);
 	}
 
 	isValid(isWallCallback: TestPositionCallback, canBeDugCallback: TestPositionCallback) { 
@@ -267,7 +266,6 @@ class Corridor extends Feature {
 	}
 
 	debug() {
-		console.log("corridor", this._startX, this._startY, this._endX, this._endY);
 	}
 
 	isValid(isWallCallback: TestPositionCallback, canBeDugCallback: TestPositionCallback){ 

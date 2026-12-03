@@ -93,8 +93,14 @@ class Survivor extends Program {
 
     goTo(myData, target, note) {
         this.show(target, note);   // draws the route and note in the arena (Show plans)
-        let route = findPath(myData, target, false, true);
-        if (route.length === 0) route = findPath(myData, target);
+        // Walk around other robots, unless that's a long way round (they'll
+        // probably move) and we haven't just bumped into one; then straight
+        // through; then through unseen tiles.
+        const me = myData.robots[myData.myID];
+        if (me.lastAction && me.lastAction.command === 'move' && me.lastAction.status === 'failed') this.bumpedAt = myData.gameTime;
+        const justBumped = this.bumpedAt !== undefined && this.bumpedAt - myData.gameTime < 100;
+        const around = findPath(myData, target, false, true), direct = findPath(myData, target);
+        let route = around.length > 0 && (direct.length === 0 || justBumped || around.length <= direct.length + 6) ? around : direct;
         if (route.length === 0) route = findPath(myData, target, true);
         return route.length > 0 ? new Move(route[0]) : new Scan();
     }

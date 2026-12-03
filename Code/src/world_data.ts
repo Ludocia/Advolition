@@ -33,10 +33,7 @@ class GaiaData extends WorldData {
         ];
         treasures.forEach(([name, worth, bulk]) => this.treasures.push(new Treasure(name, worth, bulk)));
 
-        console.log(this.items);
-
         // Create New Robot Models
         this.robots[0] = new Robot(this.items);
-        console.log(this.robots[0]);
     }
 }

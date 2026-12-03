@@ -8,13 +8,37 @@ Every robot starts out the same. What sets them apart are their programs and the
 
 You can play the most recent version of the game at https://darozak.github.io/Advolition/
 
+## Quick start
+You don't need to code to watch. To make a robot of your own, you only need to change a number at first.
+
+1. **Watch a battle.** On the home page, press **Watch a battle**: four sample robots explore the dungeon. Each is a numbered dot in its own colour; its nest (home) is the square outline of the same colour. The scoreboard says who's winning, and the feed lists every kill and raid. With **Show plans** ticked, a dotted line shows where each robot is heading.
+2. **Load a lesson.** In **the workshop**, pick **Tutorial lessons → 1. Explorer**. Its code opens below the slot, with notes at the top explaining what it does and a **TRY THIS** list.
+3. **Change one thing.** Do a TRY THIS: change a number in the code, press **Apply changes**, then pick an opponent from **Test against…** on the slot. Test against plays 10 battles on the same maps every time, so you can see whether your change helped. Do it before and after your change.
+4. **Make it yours.** Work through the lessons (each adds one idea), or press **New robot** for a complete robot to change. Rename it, then **Save as card** to keep and share it.
+
+If something goes wrong, the message above the code says which line, and the robot's log under the arena says what it tried and why it failed.
+
+## Glossary
+- **Tick:** the game's clock. A game lasts 10,000 ticks. Every action takes some ticks: a step takes about (bulk + 1) ticks.
+- **Turn:** each time your robot's program is asked what to do next. Turns come at different times for different robots, since actions take different numbers of ticks.
+- **Nest:** your robot's home square. Items on it are your score.
+- **Bank:** put items down on your nest (with `Drop`), so they count.
+- **Worth:** what an item (or a robot) counts for in the score.
+- **Bulk:** how heavy an item is. Carrying more bulk makes your robot slower.
+- **Scan:** look around. Your robot only knows what it has scanned; its map in its panel shows that.
+- **Lock:** items just banked can only be taken by the nest's owner for 1,200 ticks.
+- **Raid:** taking unlocked items from another robot's nest.
+- **Bounty:** the share of a destroyed robot's loot that its attacker earns.
+- **Hub:** the room in the middle of the dungeon, where prizes appear late in the game.
+- **Helper:** a ready-made function your program can call, such as `findPath` (see "Helpers").
+
 ## Playing a game
-The game has three screens: the home page, **the workshop** and **the arena**. **How to play** in the menu shows this guide on the site.
+The game has three screens: the home page, **the workshop** and **the arena**. **How to play** in the menu shows this guide on the site. **Watch a battle** on the home page starts a battle between four sample robots straight away.
 
 **The workshop** is where you get your robots ready. It has four slots, one per robot. In each slot you can:
 - **Load card or script:** load a robot from a card image (PNG or JPEG) or from a `.js` file. You can also drag a file onto the slot.
 - **New robot:** start a robot from a template. It already plays a sound game, in numbered steps (gear up, fight or run, bank, collect, explore, patrol), so you can improve it one step at a time.
-- **Review code:** read and edit the robot's code. When you load a card, its code opens for review automatically, so you can see what you're about to run. Press **Apply changes** to use your edits; any edits you haven't applied are applied when you start a battle.
+- **Review code:** read and edit the robot's code. When you load a card, its code opens for review automatically, so you can see what you're about to run. Press **Apply changes** to use your edits; any edits you haven't applied are applied when you start a battle. Apply also plays a short trial run of the robot on its own, and says so if its code hits an error while running (such as a misspelled name), with the line.
 - **Save as card:** save the robot as a card image to share (see "Robot cards" below).
 - **Save script:** save the robot's code as a `.js` file.
 - **Test against:** pick a sample robot to play 10 one-on-one battles against it (on the same maps every time, so you can compare versions of your robot). The arena then shows the wins and average scores, and where your robot's points went: worth it dropped when destroyed, worth raided from its nest, games it ended away from home (losing its loot and its own worth), time it spent stuck in one spot away from home, its most common failed actions, and program errors per game with the first error message. A tip at the end points to the biggest leak and where to learn how to fix it. Stopping the battle, restarting it or leaving the arena ends the test, and the heading says how many battles it got through.
@@ -44,13 +68,13 @@ In the arena, the top of the screen is the spectator view:
 Below that, each robot has its own panel showing its stats, its event log, a map of what it has scanned (the robot only knows what's on this map), its inventory, and any items on the ground beneath it.
 
 Seven sample robots are included, as scripts and as cards, each with a different style of play:
-- **Gatherer** ([script](Samples/gatherer.js), [card](Samples/cards/Gatherer-v1.2.png)) explores, collects items, banks them on its nest, fights back when shot, and heads home before time runs out. It also takes unlocked items from other robots' nests (raids), and patrols for new items once it has explored everything. It's commented step by step, so it's a good starting point for your own robot.
+- **Gatherer** ([script](Samples/gatherer.js), [card](Samples/cards/Gatherer-v1.3.png)) explores, collects items, banks them on its nest, fights back when shot, and heads home before time runs out. It also takes unlocked items from other robots' nests (raids), and patrols for new items once it has explored everything. It's commented step by step, so it's a good starting point for your own robot.
 - **Sentinel** ([script](Samples/sentinel.js), [card](Samples/cards/Sentinel-v1.5.png)) stays home, scans, and shoots any robot its latest scan found, scanning again after a miss. When shot by a robot it can't see, it fires back the way the shot came.
-- **Prospector** ([script](Samples/prospector.js), [card](Samples/cards/Prospector-v1.1.png)) is a treasure hunter: it picks loot by worth against distance and weight, and hurries heavy prizes straight home. Once it has explored everything, it patrols for new items.
-- **Pirate** ([script](Samples/pirate.js), [card](Samples/cards/Pirate-v1.2.png)) raids other robots' nests while their owners are away, and leaves locked nests alone.
-- **Bounty Hunter** ([script](Samples/bounty-hunter.js), [card](Samples/cards/BountyHunter-v1.3.png)) arms up with the best guns it finds and hunts robots carrying loot for their bounties (but not ones on or next to their own nest, where destroying them pays nothing), going home to repair when hurt unless it's winning the fight. When shot from out of sight, it closes in the way the shot came from.
-- **Bulwark** ([script](Samples/bulwark.js), [card](Samples/cards/Bulwark-v1.1.png)) stacks Armor and shields, collects close to home, and guards its nest from intruders.
-- **Sprinter** ([script](Samples/sprinter.js), [card](Samples/cards/Sprinter-v1.1.png)) banks its Blaster and Armor to move almost twice as fast, grabs light treasure, and runs from other robots. It can't fight, so it dies more often.
+- **Prospector** ([script](Samples/prospector.js), [card](Samples/cards/Prospector-v1.2.png)) is a treasure hunter: it picks loot by worth against distance and weight, and hurries heavy prizes straight home. Once it has explored everything, it patrols for new items.
+- **Pirate** ([script](Samples/pirate.js), [card](Samples/cards/Pirate-v1.3.png)) raids other robots' nests while their owners are away, and leaves locked nests alone.
+- **Bounty Hunter** ([script](Samples/bounty-hunter.js), [card](Samples/cards/BountyHunter-v1.4.png)) arms up with the best guns it finds and hunts robots carrying loot for their bounties (but not ones on or next to their own nest, where destroying them pays nothing), going home to repair when hurt unless it's winning the fight. When shot from out of sight, it closes in the way the shot came from.
+- **Bulwark** ([script](Samples/bulwark.js), [card](Samples/cards/Bulwark-v1.2.png)) stacks Armor and shields, collects close to home, and guards its nest from intruders.
+- **Sprinter** ([script](Samples/sprinter.js), [card](Samples/cards/Sprinter-v1.2.png)) banks its Blaster and Armor to move almost twice as fast, grabs light treasure, and runs from other robots. It can't fight, so it dies more often.
 
 An older experimental robot, Tobor, is at [`Code/dist/tobor.js`](Code/dist/tobor.js).
 
@@ -211,38 +235,6 @@ Starting positions are fair. Each nest is in the middle of its own quarter's hom
 
 **Freshly banked items are locked.** An item put down on a nest can only be taken by the nest's owner for the next 1,200 ticks. After that, anyone standing on the nest can take it (a raid). This stops loot from bouncing straight back and forth between rival nests. Picking an item up and putting it down again starts its 1,200 ticks over.
 
-## What changed for robot programs
-Rule changes sometimes change the data your program gets. Robots saved as cards keep their old code, so check this list if a robot that used to work starts logging program errors.
-
-- **Timing helpers use the route you'll walk.** `timeForTrip`, and `walkingDistance` and `ticksToReach` with `allowUnknown`, now measure the known route when there is one, and only count on unseen tiles being open when there isn't (they used to always cut through unseen tiles, which could make the way home look half as long as it was). `timeForTrip(myData, target, extraBulk)` also allows for the bulk you'll pick up there. And `findPath(..., avoidRobots)` now only steers around robots seen in the last 200 ticks, not every robot your map last showed. Robots that use these helpers get home more reliably, but may set off on fewer late trips.
-- **`findItems(myData, { minWorthPerBulk })`** skips heavy, cheap items; **`Memory`** notices raids on your nest (`wasRaided`, `recentRaids`); and **Download logs** includes your robot's `show` notes as `Plan:` lines.
-- **`nestUnlockIn(myData)`** says how many ticks until the first item on your nest can be raided.
-- **`show` notes** are cut to 40 characters with an ellipsis, and control characters are removed. A target that isn't a position on the map is logged once in the robot's log.
-- **A scan with no Scanner equipped fails** with `no Scanner equipped` (it used to see only your own tile), and **an attack at your own tile fails** with `can't attack your own tile`. Like other failed actions, they take no time, and the program is called again on the next tick.
-- **`this.show(target, note)`** draws your robot's planned route and a note in the arena (see "Showing your robot's plan").
-- **Helpers.** Programs can now call built-in helpers for routes, exploring, choosing items, fighting and timing (see "Helpers"), and `myData.rules` gives the game's settings and schedule. A program that defines its own function or class with the same name as a helper (such as `Memory` or `canTake`) still works: its own version is used.
-- **Hub prizes.** Every 500 ticks from tick 5,000 to 9,500, a treasure (one of the three most valuable kinds, but worth only about 25 to 40, a little more the later it appears) is put on the middle tile of the hub, (12, 12). It's an ordinary item: scan the hub to see it and `Take` it there.
-- **Items lost on death are logged as lost.** A destroyed robot's log now says `Loses its <item> (destroyed)` for each item it had, instead of `drops its`, and a voluntary drop is logged as `Drops its <item>`.
-- **Longer lock.** Freshly banked items are now locked for 1,200 ticks (it was 600).
-- **No bounty on a robot's own nest.** Destroying a robot standing on its own nest earns no bounty, since everything it carried stays on its pile.
-- **New items in sets of four.** On a quarter dungeon, each new item appears in all four quarters at once, every 2,000 ticks.
-- **New dungeons.** The dungeon is built a quarter at a time, with each nest in the middle of a 5×5 home room (see "The dungeon"). The mirrored dungeons of the previous version are gone, so a robot can no longer work out the whole map, or where the other nests are, from its own quarter.
-- **Shots are the same both ways.** If you can hit a robot, it can hit you back from where it stands. A shot stopped by a wall now fails with `blocked by Wall` instead of `missed`.
-- **Pointless actions fail.** Equipping an item that is already equipped, unequipping one that isn't, moving to the tile you're on, and `Say` with no text now fail at once (with the reasons in "Debugging your robot"), instead of using up a turn.
-- **A failed `Take` updates your `itemMap`** for your own tile, as a successful one does.
-- **Respawning pushes squatters off.** A robot standing on another robot's nest when that robot respawns is pushed to the nearest free tile.
-- **`lastHit.from` can be `null`.** It is only given when the attacker was within your scan range. Check it before using it (`if (hit.from) ...`). The new **`lastHit.direction`** always says roughly which way the shot came from.
-- **Freshly banked items are locked.** For 1,200 ticks after an item is put down on a nest, only the nest's owner can take it. A `Take` of such an item fails with `<item> was banked too recently`, and the item's `lockedUntil` says when it unlocks.
-- **Choosing a copy.** `Take`, `Drop`, `Equip` and `Unequip` take an optional index to pick which copy of an item to use, such as `new Equip('Armor', 2)`.
-- **Repeatable randomness.** `Math.random` in a robot's program is seeded from the game, so the same game seed (for example a test-bench battle with **Same maps** ticked) plays out the same way every time.
-- **Nests are locked while their owner is destroyed.** A `Take` there fails with `nest is locked while its owner is destroyed`.
-- **`Take` picks the most valuable copy** of the named item on your tile, and after a `Take` or `Drop` your `itemMap` for your own tile is up to date.
-- **Treasure and rising values:** new items include treasure (nine kinds, from `Ancient Coin` to `Dragon Egg`) that has no use but is worth a lot, and items appearing later are worth more, so the same item name can have different worths. Use `item.stats.worth`, not the name, to judge value.
-- **Bounties:** destroying a robot adds 40% of what it carried to your score (it was 10%).
-- **Failed actions are logged**, and program errors are logged with their line number.
-- **Swaps:** a swap with a robot stepping into your tile happens when the slower move finishes, and stepping onto your own nest always swaps you with whoever is on it.
-- **Spawn protection:** shots aimed past a protected robot fly through it, and shooting a protected robot doesn't set its `lastHit`.
-
 ## Tutorial
 Six tutorial robots teach robot programming one idea at a time. Each is a complete robot that plays a full game, and each adds one idea to the one before, with notes at the top of its code explaining the new idea and suggesting things to try. Load them from the **Tutorial lessons** menu in the workshop, or read them in [`Samples/tutorial`](https://github.com/darozak/Advolition/tree/main/Samples/tutorial).
 
@@ -311,7 +303,7 @@ A program's `run` method returns one of these:
 | `new Equip(itemName, index?)` | Equips the named item. If this goes over the limit of 4, the item equipped longest ago is unequipped. |
 | `new Unequip(itemName, index?)` | Unequips the named item. |
 | `new Attack(target)` | Attacks along a straight line toward the `target` Vector. |
-| `new Say(message)` | Writes a message to the robot's log. It finishes at once, so the program is called again on the next tick. |
+| `new Say(message)` | Writes a message (up to 200 characters; the rest is cut off) to the robot's log, and shows its first 60 above the robot in the arena. It finishes at once, so the program is called again on the next tick. |
 
 **Choosing which copy.** With several items of the same name, `Drop` and `Equip` use an unequipped one and `Unequip` an equipped one. To pick a particular copy, add its index: its place in your inventory (`myData.robots[myData.myID].items`) for `Drop`, `Equip` and `Unequip`, or its place in your tile's list (`myData.itemMap[x][y]`) for `Take`. The item at that index must have the name you give, or the action fails. For example, to equip your freshest Armor:
 ```javascript
@@ -341,7 +333,7 @@ In the examples, `me` is `myData.robots[myData.myID]` and `home` is `new Vector(
 | Helper | Returns |
 |---|---|
 | `walkingDistance(myData, target, allowUnknown?)` | Steps to `target` by the quickest known route (a diagonal step counts 1.41), or `Infinity`. With `allowUnknown`, if there's no known route, it counts on the tiles you haven't seen being open. |
-| `ticksToReach(myData, target, allowUnknown?)` | About how many ticks the walk takes at your current bulk: steps × (bulk + 1). |
+| `ticksToReach(myData, target, allowUnknown?)` | About how many ticks the walk takes at your current bulk: steps × (bulk + 1). Without `allowUnknown` it's `Infinity` when you haven't scanned a way there yet, and `anything < Infinity` is always true, so pass `true` when you compare it with a time, such as `due < ticksToReach(myData, hub, true)`. |
 | `timeForTrip(myData, target, extraBulk = 0)` | About how many ticks a trip to `target` and then back home takes, by the known route if there is one. `extraBulk` adds the bulk of what you'll pick up there (`item.stats.bulk`) to the way back, since carrying more slows you down. Late in the game, only set off if `timeForTrip(myData, target, item.stats.bulk) * 1.3 + 100 < myData.gameTime`, or the robot may not get home in time. |
 | `distanceMap(myData, from, allowUnknown?)` | Walking distances from `from` to every tile, as `distances[x][y]` (`Infinity` where there's no known route). Use it instead of calling `walkingDistance` for many tiles. |
 | `nearestTile(myData, test, allowUnknown?)` | The closest tile, by walking distance, for which `test(x, y)` is true, or `null`. |
@@ -362,7 +354,7 @@ const target = edge || patrolTarget(myData);
 ### Items
 | Helper | Returns |
 |---|---|
-| `findItems(myData, options?)` | Every item you know of and could go and take, best first, as `{ pos, item, steps, value }` where `value` is worth per step. Items on your own nest, locked items and items you can't reach are left out. Options: `minWorth` (default 1), `raid` (default `false`; `true` includes unlocked items on other robots' nests), `maxSteps`, `avoid`, a function `(x, y)` that returns `true` for tiles to stay away from, and `memory`, your `Memory`: tiles where a `Take` failed in the last 300 ticks are skipped. `canTake` goes by what you last saw, so it can't know that a nest's owner was destroyed since; passing `memory` stops your robot from trying again and again. `minWorthPerBulk` leaves out items worth less than that per point of bulk: heavy, cheap gear (a Scanner is worth 10 for 3 bulk) slows the walk home, which matters late in the game. |
+| `findItems(myData, options?)` | Every item you know of and could go and take, best first, as `{ pos, item, steps, value }` where `value` is worth per step. Items on your own nest, locked items and items you can't reach are left out. Options: `minWorth` (default 1), `raid` (default `false`; `true` includes unlocked items on other robots' nests), `maxSteps`, `avoid`, a function `(x, y)` that returns `true` for tiles to stay away from, and `memory`, your `Memory`: tiles where a `Take` failed in the last 300 ticks are skipped. `canTake` goes by what you last saw, so it can't know that a nest's owner was destroyed since; passing `memory` stops your robot from trying again and again. `minWorthPerBulk` leaves out items worth less than that per point of bulk: heavy, cheap gear slows the walk home, which matters late in the game. For scale, per point of bulk: Scanner and Armor are worth about 3, a Railgun about 6, the shields 8, a Blaster 10, and every treasure 11 or more. So 3 or less leaves nothing out, 4 leaves out Scanners and Armor, 7 also Railguns, and 11 keeps only treasure. |
 | `bestItem(myData, options?)` | The first entry of `findItems`, or `null`. |
 | `canTake(myData, x, y, item)` | `true` unless the lock rules stop you taking `item` from that tile, as far as you know: it was put down on another robot's nest less than 1,200 ticks ago, or that robot is destroyed. |
 | `lootItems(myData)` | The items you carry but haven't equipped. |
@@ -519,6 +511,41 @@ Arrays indexed by element use 0 = Kinetic, 1 = Thermal, 2 = ElectroMagnetic.
 | `name` | string | `Floor`, `Wall`, `Door` or `Nest`. |
 | `key` | string | The map character for the tile. |
 | `transparent` | boolean | True if scans and attacks can pass through. |
+
+## What changed for robot programs
+Rule changes sometimes change the data your program gets. Robots saved as cards keep their old code, so check this list if a robot that used to work starts logging program errors.
+
+- **`findItems` and `bestItem` check their options.** A misspelled option name (such as `minWorthPerBluk`), or a value of the wrong kind (such as `minWorthPerBulk: '5'`), is now an error that says so, instead of being quietly ignored.
+- **Tutorial lessons.** Lesson 6 only races for the hub prize once a way to the hub could be in time (it used `ticksToReach` without `allowUnknown`, which is `Infinity` before the hub is scanned, so it headed for the hub from the start). The lessons' `goTo` and the template no longer take a long way round another robot: if the way around is more than 6 steps longer, they walk the direct route.
+- **The sample robots draw their plans** with `this.show`, so **Show plans** shows where they're heading (their versions went up by 0.1).
+- **Timing helpers use the route you'll walk.** `timeForTrip`, and `walkingDistance` and `ticksToReach` with `allowUnknown`, now measure the known route when there is one, and only count on unseen tiles being open when there isn't (they used to always cut through unseen tiles, which could make the way home look half as long as it was). `timeForTrip(myData, target, extraBulk)` also allows for the bulk you'll pick up there. And `findPath(..., avoidRobots)` now only steers around robots seen in the last 200 ticks, not every robot your map last showed. Robots that use these helpers get home more reliably, but may set off on fewer late trips.
+- **`findItems(myData, { minWorthPerBulk })`** skips heavy, cheap items; **`Memory`** notices raids on your nest (`wasRaided`, `recentRaids`); and **Download logs** includes your robot's `show` notes as `Plan:` lines.
+- **`nestUnlockIn(myData)`** says how many ticks until the first item on your nest can be raided.
+- **`show` notes** are cut to 40 characters with an ellipsis, and control characters are removed. A target that isn't a position on the map is logged once in the robot's log.
+- **A scan with no Scanner equipped fails** with `no Scanner equipped` (it used to see only your own tile), and **an attack at your own tile fails** with `can't attack your own tile`. Like other failed actions, they take no time, and the program is called again on the next tick.
+- **`this.show(target, note)`** draws your robot's planned route and a note in the arena (see "Showing your robot's plan").
+- **Helpers.** Programs can now call built-in helpers for routes, exploring, choosing items, fighting and timing (see "Helpers"), and `myData.rules` gives the game's settings and schedule. A program that defines its own function or class with the same name as a helper (such as `Memory` or `canTake`) still works: its own version is used.
+- **Hub prizes.** Every 500 ticks from tick 5,000 to 9,500, a treasure (one of the three most valuable kinds, but worth only about 25 to 40, a little more the later it appears) is put on the middle tile of the hub, (12, 12). It's an ordinary item: scan the hub to see it and `Take` it there.
+- **Items lost on death are logged as lost.** A destroyed robot's log now says `Loses its <item> (destroyed)` for each item it had, instead of `drops its`, and a voluntary drop is logged as `Drops its <item>`.
+- **Longer lock.** Freshly banked items are now locked for 1,200 ticks (it was 600).
+- **No bounty on a robot's own nest.** Destroying a robot standing on its own nest earns no bounty, since everything it carried stays on its pile.
+- **New items in sets of four.** On a quarter dungeon, each new item appears in all four quarters at once, every 2,000 ticks.
+- **New dungeons.** The dungeon is built a quarter at a time, with each nest in the middle of a 5×5 home room (see "The dungeon"). The mirrored dungeons of the previous version are gone, so a robot can no longer work out the whole map, or where the other nests are, from its own quarter.
+- **Shots are the same both ways.** If you can hit a robot, it can hit you back from where it stands. A shot stopped by a wall now fails with `blocked by Wall` instead of `missed`.
+- **Pointless actions fail.** Equipping an item that is already equipped, unequipping one that isn't, moving to the tile you're on, and `Say` with no text now fail at once (with the reasons in "Debugging your robot"), instead of using up a turn.
+- **A failed `Take` updates your `itemMap`** for your own tile, as a successful one does.
+- **Respawning pushes squatters off.** A robot standing on another robot's nest when that robot respawns is pushed to the nearest free tile.
+- **`lastHit.from` can be `null`.** It is only given when the attacker was within your scan range. Check it before using it (`if (hit.from) ...`). The new **`lastHit.direction`** always says roughly which way the shot came from.
+- **Freshly banked items are locked.** For 1,200 ticks after an item is put down on a nest, only the nest's owner can take it. A `Take` of such an item fails with `<item> was banked too recently`, and the item's `lockedUntil` says when it unlocks.
+- **Choosing a copy.** `Take`, `Drop`, `Equip` and `Unequip` take an optional index to pick which copy of an item to use, such as `new Equip('Armor', 2)`.
+- **Repeatable randomness.** `Math.random` in a robot's program is seeded from the game, so the same game seed (for example a test-bench battle with **Same maps** ticked) plays out the same way every time.
+- **Nests are locked while their owner is destroyed.** A `Take` there fails with `nest is locked while its owner is destroyed`.
+- **`Take` picks the most valuable copy** of the named item on your tile, and after a `Take` or `Drop` your `itemMap` for your own tile is up to date.
+- **Treasure and rising values:** new items include treasure (nine kinds, from `Ancient Coin` to `Dragon Egg`) that has no use but is worth a lot, and items appearing later are worth more, so the same item name can have different worths. Use `item.stats.worth`, not the name, to judge value.
+- **Bounties:** destroying a robot adds 40% of what it carried to your score (it was 10%).
+- **Failed actions are logged**, and program errors are logged with their line number.
+- **Swaps:** a swap with a robot stepping into your tile happens when the slower move finishes, and stepping onto your own nest always swaps you with whoever is on it.
+- **Spawn protection:** shots aimed past a protected robot fly through it, and shooting a protected robot doesn't set its `lastHit`.
 
 ## Tuning the game
 The late-game and combat settings are on `WorldData` in `Code/src/hardware.ts`:
