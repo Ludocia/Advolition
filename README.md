@@ -215,6 +215,7 @@ Starting positions are fair. Each nest is in the middle of its own quarter's hom
 Rule changes sometimes change the data your program gets. Robots saved as cards keep their old code, so check this list if a robot that used to work starts logging program errors.
 
 - **Timing helpers use the route you'll walk.** `timeForTrip`, and `walkingDistance` and `ticksToReach` with `allowUnknown`, now measure the known route when there is one, and only count on unseen tiles being open when there isn't (they used to always cut through unseen tiles, which could make the way home look half as long as it was). `timeForTrip(myData, target, extraBulk)` also allows for the bulk you'll pick up there. And `findPath(..., avoidRobots)` now only steers around robots seen in the last 200 ticks, not every robot your map last showed. Robots that use these helpers get home more reliably, but may set off on fewer late trips.
+- **`findItems(myData, { minWorthPerBulk })`** skips heavy, cheap items; **`Memory`** notices raids on your nest (`wasRaided`, `recentRaids`); and **Download logs** includes your robot's `show` notes as `Plan:` lines.
 - **`nestUnlockIn(myData)`** says how many ticks until the first item on your nest can be raided.
 - **`show` notes** are cut to 40 characters with an ellipsis, and control characters are removed. A target that isn't a position on the map is logged once in the robot's log.
 - **A scan with no Scanner equipped fails** with `no Scanner equipped` (it used to see only your own tile), and **an attack at your own tile fails** with `can't attack your own tile`. Like other failed actions, they take no time, and the program is called again on the next tick.
@@ -361,7 +362,7 @@ const target = edge || patrolTarget(myData);
 ### Items
 | Helper | Returns |
 |---|---|
-| `findItems(myData, options?)` | Every item you know of and could go and take, best first, as `{ pos, item, steps, value }` where `value` is worth per step. Items on your own nest, locked items and items you can't reach are left out. Options: `minWorth` (default 1), `raid` (default `false`; `true` includes unlocked items on other robots' nests), `maxSteps`, `avoid`, a function `(x, y)` that returns `true` for tiles to stay away from, and `memory`, your `Memory`: tiles where a `Take` failed in the last 300 ticks are skipped. `canTake` goes by what you last saw, so it can't know that a nest's owner was destroyed since; passing `memory` stops your robot from trying again and again. |
+| `findItems(myData, options?)` | Every item you know of and could go and take, best first, as `{ pos, item, steps, value }` where `value` is worth per step. Items on your own nest, locked items and items you can't reach are left out. Options: `minWorth` (default 1), `raid` (default `false`; `true` includes unlocked items on other robots' nests), `maxSteps`, `avoid`, a function `(x, y)` that returns `true` for tiles to stay away from, and `memory`, your `Memory`: tiles where a `Take` failed in the last 300 ticks are skipped. `canTake` goes by what you last saw, so it can't know that a nest's owner was destroyed since; passing `memory` stops your robot from trying again and again. `minWorthPerBulk` leaves out items worth less than that per point of bulk: heavy, cheap gear (a Scanner is worth 10 for 3 bulk) slows the walk home, which matters late in the game. |
 | `bestItem(myData, options?)` | The first entry of `findItems`, or `null`. |
 | `canTake(myData, x, y, item)` | `true` unless the lock rules stop you taking `item` from that tile, as far as you know: it was put down on another robot's nest less than 1,200 ticks ago, or that robot is destroyed. |
 | `lootItems(myData)` | The items you carry but haven't equipped. |
@@ -396,7 +397,7 @@ if (!atHome && nestUnlockIn(myData) < ticksToReach(myData, home) + 50) { /* head
 | `hitDamage(myData, attacker, defender)` | The damage one hit from `attacker` does to `defender`, after shields. |
 | `duel(myData, other)` | How a stand-up fight with `other` would go if you both started firing now: `{ iWin, myHits, theirHits, myTicks, theirTicks }`. `iWin` is `true` if you'd destroy it first. It uses `other` as you last saw it. |
 
-**`Memory`** remembers where you were shot from, so you can fight back or keep away. Make one in your constructor and update it at the start of every `run`:
+**`Memory`** remembers where you were shot from, so you can fight back or keep away, where a `Take` failed, and raids on your nest. Make one in your constructor and update it at the start of every `run`:
 ```javascript
 constructor() { super(); this.memory = new Memory(); }
 run(myData) {
@@ -410,6 +411,8 @@ run(myData) {
 - `recentShots(myData, forTicks = 1500)`: the shots at you in that time, newest first, as `{ pos, time, attackerID }`. When the shooter was out of scan range, `pos` is a guess 4 tiles away in the direction the shot came from.
 - `isDangerous(myData, x, y, radius = 4, forTicks = 1500)`: `true` within `radius` tiles of a recent shot's `pos`.
 - `takeFailedAt(myData, x, y, forTicks = 300)`: `true` if a `Take` failed on that tile in the last `forTicks` ticks (the item was locked, or gone). Pass `memory: this.memory` to `findItems` or `bestItem` to skip such tiles.
+- `wasRaided(myData, forTicks = 1500)`: `true` if you noticed a raid on your nest in the last `forTicks` ticks.
+- `recentRaids(myData, forTicks = 1500)`: those raids, newest first, as `{ time, items, worth }` (`items` is a list of item names). You only see your nest's pile when you stand on it or scan it, so a raid is noticed then, when items you didn't take yourself are missing, which may be a while after it happened.
 
 If you call a helper with the wrong kind of argument, it throws an error that says so, such as `duel: expected a robot (from otherRobots or myData.robots), not an ID, got 1`. Your robot's log shows it with the line number.
 
@@ -427,7 +430,7 @@ If you call a helper with the wrong kind of argument, it throws an error that sa
 
 ## Debugging your robot
 - **The on-screen log** shows each robot's last 10 events. The same event repeated in a row is shown once with a count, such as `Scans the area ×12`.
-- **Download logs** saves every robot's complete log for the game as a text file.
+- **Download logs** saves every robot's complete log for the game as a text file. If your robot calls `this.show`, its notes are in there too, as `Plan:` lines each time the note changes, so you can read back what it meant to do.
 - **One clock.** Everything on screen and in the downloaded logs shows ticks counted up from the start of the game. Only the "Time left" label at the top counts down. (In your program, `gameTime` and the times in your own log still count down.)
 - **Failed actions are logged** too, for example `Take failed: no Railgun here`, so a robot stuck retrying something shows it in its log.
 - **Errors show their line.** Pressing **Apply changes** (or loading a script) checks the code and points to the line of any syntax error, selecting it in the editor. Errors your program throws while running are logged with their line number, such as `Program error on line 42: Cannot read properties of null (reading 'pos')`.
