@@ -124,6 +124,15 @@
           <p>Load up to four robots from cards or scripts, review their code, and save them as cards. Then start the battle.</p>
         </div>
         <div class="workshop-actions">
+          <select id="workshop-tutorial" aria-label="Load a tutorial lesson" onchange="Workshop.loadLesson(this.value); this.value = ''">
+            <option value="">Tutorial lessons…</option>
+            <option value="lesson1-explorer.js">1. Explorer: scan and explore</option>
+            <option value="lesson2-collector.js">2. Collector: take items, bank them</option>
+            <option value="lesson3-patroller.js">3. Patroller: find new items</option>
+            <option value="lesson4-timekeeper.js">4. Timekeeper: be home at the end</option>
+            <option value="lesson5-survivor.js">5. Survivor: fight or run</option>
+            <option value="lesson6-strategist.js">6. Strategist: raid, defend, race</option>
+          </select>
           <button id="workshop-reference" onclick="Reference.toggle()" aria-expanded="false" title="Built-in functions your robot can use">Helpers</button>
           <button id="workshop-samples" onclick="Workshop.loadSamples()">Add sample robots</button>
           <button id="workshop-battle" class="primary big" onclick="startBattle()">Start battle</button>

@@ -456,6 +456,41 @@ new MyRobot();
         }
     }
     /** Loads the sample robots into empty slots (needs the game to be served from a website). */
+    Workshop.LESSONS = [
+        { file: 'lesson1-explorer.js', title: '1. Explorer: scan and explore' },
+        { file: 'lesson2-collector.js', title: '2. Collector: take items, bank them' },
+        { file: 'lesson3-patroller.js', title: '3. Patroller: find new items' },
+        { file: 'lesson4-timekeeper.js', title: '4. Timekeeper: be home at the end' },
+        { file: 'lesson5-survivor.js', title: '5. Survivor: fight or run' },
+        { file: 'lesson6-strategist.js', title: '6. Strategist: raid, defend, race' },
+    ];
+    // Loads a tutorial lesson into the first empty slot and opens its code.
+    async function loadLesson(file) {
+        const lesson = Workshop.LESSONS.find(l => l.file === file);
+        if (!lesson)
+            return;
+        const message = document.getElementById('workshop-message');
+        const i = slots.findIndex(s => !s.code);
+        if (i < 0) {
+            if (message)
+                message.textContent = 'All four slots are full. Clear one to load a tutorial lesson.';
+            return;
+        }
+        try {
+            const response = await fetch(`Samples/tutorial/${file}`);
+            if (!response.ok)
+                throw new Error(response.statusText);
+            setSlot(i, await response.text(), `Tutorial: ${lesson.title.split(':')[0].replace(/^(\d)\./, 'lesson $1')}`, 'Tutorial lesson loaded. Read the notes at the top of its code, then try the ideas under TRY THIS.');
+            openReview(i, true);
+            if (message)
+                message.textContent = '';
+        }
+        catch (e) {
+            if (message)
+                message.textContent = "The tutorial lessons couldn't be loaded here. They load on the live site, or you can open them from the Samples/tutorial folder and load the files.";
+        }
+    }
+    Workshop.loadLesson = loadLesson;
     async function loadSamples() {
         const samples = ['Samples/gatherer.js', 'Samples/sentinel.js', 'Samples/prospector.js', 'Samples/pirate.js', 'Samples/bounty-hunter.js', 'Samples/bulwark.js', 'Samples/sprinter.js'];
         const empty = slots.map((s, i) => s.code ? -1 : i).filter(i => i >= 0);

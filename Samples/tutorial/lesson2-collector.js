@@ -1,0 +1,80 @@
+// Lesson 2: Collector
+//
+// @description Tutorial lesson 2. Explores, picks up the items it finds and banks them on its nest.
+// @designer Advolition tutorial
+// @version 1.0
+//
+// WHAT THIS LESSON TEACHES
+// Your score is the worth of the items lying on your nest (plus your robot's
+// own worth while it's at home). Items you carry don't count until you put
+// them down at home. So a collector needs three new steps:
+//   - Take an item it's standing on,
+//   - head home once it's carrying enough,
+//   - Drop its loot when it gets there ("banking").
+// And instead of only exploring, it walks to the best item it knows about.
+//
+// New helpers: bestItem (the item with the most worth per step of walking),
+// canTake (are we allowed to take it?), lootItems and carriedWorth (what
+// we're carrying that isn't equipped gear).
+//
+// TRY THIS
+// - Change when it goes home (carriedWorth >= 40). Going home more often is
+//   safer; going less often wastes fewer trips.
+// - Battle it against the Gatherer sample.
+//
+// NEXT: lesson 3 keeps finding new items after the map is explored.
+
+class Collector extends Program {
+    constructor() {
+        super();
+        this.turns = 0;
+    }
+
+    run(myData) {
+        this.turns++;
+        const me = myData.robots[myData.myID];
+        const here = new Vector(me.pos.x, me.pos.y);
+        const home = new Vector(me.nest.x, me.nest.y);
+        const atHome = here.isEqualTo(home);
+        const loot = lootItems(myData);   // carried items that aren't equipped
+
+        // 1. Equip the starting gear.
+        for (const name of ['Scanner', 'Armor', 'Blaster']) {
+            const item = me.items.find(i => i.name === name);
+            if (item && !item.isEquipped) return new Equip(name);
+        }
+
+        // 2. NEW: bank. At home, put down everything we're carrying.
+        if (atHome && loot.length > 0) return new Drop(loot[0].name);
+
+        // 3. NEW: pick up a valuable item on this tile (not at home: those
+        //    are already ours), if we're allowed to and have room.
+        const itemHere = myData.itemMap[here.x][here.y].find(i => i.stats.worth > 0 && canTake(myData, here.x, here.y, i));
+        if (!atHome && itemHere && me.items.length < me.stats.maxCarry) return new Take(itemHere.name);
+
+        // 4. Scan every third turn.
+        if (this.turns % 3 === 1) return new Scan();
+
+        // 5. NEW: carrying enough, or full? Go home.
+        if (carriedWorth(myData) >= 40 || me.items.length >= me.stats.maxCarry) return this.goTo(myData, home);
+
+        // 6. NEW: go to the best item we know of.
+        const best = bestItem(myData);
+        if (best) return this.goTo(myData, best.pos);
+
+        // 7. Otherwise explore, as in lesson 1.
+        const edge = nearestTile(myData, (x, y) => isFrontier(myData, x, y));
+        if (edge && !edge.isEqualTo(here)) return this.goTo(myData, edge);
+
+        // Nothing to do: go home (and drop anything we found).
+        return atHome ? new Scan() : this.goTo(myData, home);
+    }
+
+    // NEW: walking is used so often that it gets its own method.
+    goTo(myData, target) {
+        const route = findPath(myData, target);
+        return route.length > 0 ? new Move(route[0]) : new Scan();
+    }
+}
+
+new Collector();
