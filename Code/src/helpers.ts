@@ -87,7 +87,7 @@ function findPath(myData: ScanData, target: Vector, allowUnknown: boolean = fals
 function checkArg(ok: any, helper: string, what: string, got: any) {
     if (ok) return;
     let shown: string;
-    try { shown = typeof got == 'string' ? `"${got.slice(0, 40)}" (text, not a number)` : typeof got == 'object' && got !== null ? JSON.stringify(got).slice(0, 40) : String(got); } catch (e) { shown = typeof got; }
+    try { shown = typeof got == 'string' ? `"${got.slice(0, 40)}"` + (/number/.test(what) ? ' (text, not a number)' : '') : typeof got == 'object' && got !== null ? JSON.stringify(got).slice(0, 40) : String(got); } catch (e) { shown = typeof got; }
     throw new Error(`${helper}: expected ${what}, got ${shown}`);
 }
 

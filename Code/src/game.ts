@@ -484,7 +484,22 @@ class Game {
     }
 
     colourOf(robotID: number) {
-        return Game.robotColours[robotID % Game.robotColours.length];
+        return this.cardColours[robotID] || Game.robotColours[robotID % Game.robotColours.length];
+    }
+
+    // Each robot's colour from its card's hue (Cards.hueOf), so a robot looks
+    // the same in the workshop and the arena. Robots whose hues are too close
+    // to tell apart keep the standard colours instead.
+    cardColours: number[][] = [];
+    useCardColours(hues: number[]) {
+        const gap = (a: number, b: number) => { const d = Math.abs(a - b) % 360; return Math.min(d, 360 - d); };
+        const distinct = hues.every((h, i) => hues.every((g, j) => i === j || gap(h, g) >= 35));
+        this.cardColours = distinct ? hues.map(h => Game.hueToRGB(h)) : [];
+    }
+    static hueToRGB(hue: number): number[] {
+        const s = 0.75, l = 0.62, c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs((hue / 60) % 2 - 1)), m = l - c / 2;
+        const [r, g, b] = hue < 60 ? [c, x, 0] : hue < 120 ? [x, c, 0] : hue < 180 ? [0, c, x] : hue < 240 ? [0, x, c] : hue < 300 ? [x, 0, c] : [c, 0, x];
+        return [r, g, b].map(v => Math.round((v + m) * 255));
     }
 
     // Worth of the items lying on a robot's nest.

@@ -108,6 +108,7 @@ async function runGame() {
     // has an error or doesn't end with `new MyProgram();`.
     const notice = document.getElementById('arena-notice');
     const skipped: string[] = [];
+    const addedCodes: string[] = [];
     if (notice) notice.hidden = true;
     for (const robot of battleRobots) {
         let bot: SandboxedBot;
@@ -129,7 +130,9 @@ async function runGame() {
           return;
         }
         game.addRobot(bot, robot.name, true);
+        addedCodes.push(robot.code);
     }
+    game.useCardColours(addedCodes.map(code => Cards.hueOf(code)));
 
     // Stop if the battle was restarted or stopped while the last program was
     // loading, or if no robot could be loaded at all.

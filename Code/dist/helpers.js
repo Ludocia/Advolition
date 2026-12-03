@@ -94,7 +94,7 @@ function checkArg(ok, helper, what, got) {
         return;
     let shown;
     try {
-        shown = typeof got == 'string' ? `"${got.slice(0, 40)}" (text, not a number)` : typeof got == 'object' && got !== null ? JSON.stringify(got).slice(0, 40) : String(got);
+        shown = typeof got == 'string' ? `"${got.slice(0, 40)}"` + (/number/.test(what) ? ' (text, not a number)' : '') : typeof got == 'object' && got !== null ? JSON.stringify(got).slice(0, 40) : String(got);
     }
     catch (e) {
         shown = typeof got;

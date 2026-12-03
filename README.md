@@ -53,6 +53,7 @@ The game has three screens: the home page, **the workshop** and **the arena**. *
 When you're ready, press **Start battle**. **The arena** then runs the battle with every loaded robot:
 - **Restart battle** starts a new battle with the same robots, and **Stop** ends it.
 - **Pause** and **Speed** (1x to 20x, or Max: as fast as your computer can go) control playback. **Skip to next event** plays on quickly to the next kill, raid, big bank or hub prize, even while paused.
+- **Colours.** Each robot keeps its card's colour in the arena (unless two robots' colours are too close to tell apart; then the arena uses red, blue, green and yellow).
 - **Show plans** (ticked at first) draws what robots are thinking: the route each robot plans to take, as a dotted line in its colour ending in a ring, with a note above the robot. A robot's program chooses what to show with `this.show(target, note)` (see "Showing your robot's plan"). For a few hundred ticks after a robot uses `Say`, what it said appears above it too.
 - **Download logs** saves every robot's full log from the current or last battle as a text file.
 - **Run** (the test bench) plays 10, 25 or 50 full battles without animating them, then shows each robot's wins, average score (± its uncertainty), score range, kills, deaths and program errors. One battle is mostly luck (the map and where the nests are), so use this to tell whether a change really made your robot better. Tick **Same maps** to use the same set of maps every time, so you can compare two versions of a robot fairly. The arena then shows the last battle's final screen.
@@ -242,12 +243,12 @@ Six tutorial robots teach robot programming one idea at a time. Each is a comple
 |---|---|---|
 | [1. Explorer](Samples/tutorial/lesson1-explorer.js) | The game loop: `run`, `myData` and actions. Equip, scan, and walk to the edge of what you've seen. | 3 |
 | [2. Collector](Samples/tutorial/lesson2-collector.js) | Scoring: take items, carry them home, and drop them on your nest. | 212 |
-| [3. Patroller](Samples/tutorial/lesson3-patroller.js) | Memory: new items keep appearing, so keep revisiting the places you saw longest ago. | 267 |
-| [4. Timekeeper](Samples/tutorial/lesson4-timekeeper.js) | Time: be home with your loot when the game ends, and only start trips you can finish. | 315 |
-| [5. Survivor](Samples/tutorial/lesson5-survivor.js) | Danger: remember where you were shot from, fight back only when you'd win, and otherwise run home. | 425 |
-| [6. Strategist](Samples/tutorial/lesson6-strategist.js) | Locks: raid unlocked nests, re-lock your own pile, and race for hub prizes. | 463 |
+| [3. Patroller](Samples/tutorial/lesson3-patroller.js) | Memory: new items keep appearing, so keep revisiting the places you saw longest ago. | 315 |
+| [4. Timekeeper](Samples/tutorial/lesson4-timekeeper.js) | Time: be home with your loot when the game ends, and only start trips you can finish. | 344 |
+| [5. Survivor](Samples/tutorial/lesson5-survivor.js) | Danger: remember where you were shot from, fight back only when you'd win, and otherwise run home. | 410 |
+| [6. Strategist](Samples/tutorial/lesson6-strategist.js) | Locks: raid unlocked nests, re-lock your own pile, and race for hub prizes. | 472 |
 
-(Mean score over 32 games against Gatherer, Prospector and Bounty Hunter, every robot in every seat.) Lesson 6 is a good robot to make your own. The workshop's **New robot** template is about as strong as lesson 5, with steps in the same style.
+(Mean score over 32 games against Gatherer, Prospector and Bounty Hunter, every robot in every seat.) Lesson 6 is a good robot to make your own. The workshop's **New robot** template scores between lessons 5 and 6, with steps in the same style.
 
 ## Programming your robot
 A program file must define a class that extends `Program`, give it a `run` method that takes the robot's scan data and returns an action, and end with an expression that creates an instance of the class.
@@ -515,6 +516,7 @@ Arrays indexed by element use 0 = Kinetic, 1 = Thermal, 2 = ElectroMagnetic.
 ## What changed for robot programs
 Rule changes sometimes change the data your program gets. Robots saved as cards keep their old code, so check this list if a robot that used to work starts logging program errors.
 
+- **A failed Take on a destroyed robot's nest tells your robot the owner is destroyed**, so `canTake` (and `findItems`) say no there until you see the owner again, instead of the robot trying again and again.
 - **`findItems` and `bestItem` check their options.** A misspelled option name (such as `minWorthPerBluk`), or a value of the wrong kind (such as `minWorthPerBulk: '5'`), is now an error that says so, instead of being quietly ignored.
 - **Tutorial lessons.** Lesson 6 only races for the hub prize once a way to the hub could be in time (it used `ticksToReach` without `allowUnknown`, which is `Infinity` before the hub is scanned, so it headed for the hub from the start). The lessons' `goTo` and the template no longer take a long way round another robot: if the way around is more than 6 steps longer, they walk the direct route.
 - **The sample robots draw their plans** with `this.show`, so **Show plans** shows where they're heading (their versions went up by 0.1).
