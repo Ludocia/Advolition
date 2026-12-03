@@ -391,6 +391,8 @@ function findItems(myData, options = {}) {
             for (const item of myData.itemMap[x][y]) {
                 if (item.stats.worth < minWorth || !canTake(myData, x, y, item))
                     continue;
+                if (options.minWorthPerBulk !== undefined && item.stats.worth / Math.max(1, item.stats.bulk) < options.minWorthPerBulk)
+                    continue;
                 found.push({ pos: new Vector(x, y), item: item, steps: steps, value: item.stats.worth / Math.max(1, steps) });
             }
         }
@@ -506,8 +508,12 @@ class Memory {
     lastHitTime = null;
     failedTakes = [];
     lastActionTime = null;
+    raids = [];
+    pile = null;
+    carried = [];
     update(myData) {
         const me = myData.robots[myData.myID];
+        this.checkPile(myData);
         // A Take that failed (the item is locked, or gone): remember the tile.
         const last = me.lastAction;
         if (last && last.command == 'take' && last.status == 'failed' && last.time !== this.lastActionTime) {
@@ -538,6 +544,51 @@ class Memory {
     // pass them { memory: this.memory }.
     takeFailedAt(myData, x, y, forTicks = 300) {
         return this.failedTakes.some(f => f.pos.x == x && f.pos.y == y && f.time - myData.gameTime <= forTicks);
+    }
+    // Raids on your nest that you noticed in the last `forTicks` ticks, newest
+    // first, as { time, items, worth }. A raid is noticed when your map of
+    // your nest (from standing on it or scanning it) is missing items that
+    // you didn't take yourself, so it can be noticed a while after it happened.
+    recentRaids(myData, forTicks = 1500) {
+        return this.raids.filter(r => r.time - myData.gameTime <= forTicks).reverse();
+    }
+    // True if you noticed a raid on your nest in the last `forTicks` ticks.
+    wasRaided(myData, forTicks = 1500) {
+        return this.recentRaids(myData, forTicks).length > 0;
+    }
+    // Compares your map of your nest with last turn's: items that are gone,
+    // and that you didn't pick up yourself, were raided.
+    checkPile(myData) {
+        const me = myData.robots[myData.myID];
+        const nx = Math.round(me.nest.x), ny = Math.round(me.nest.y);
+        const pile = myData.itemMap[nx][ny].map(item => ({ name: item.name, worth: item.stats.worth }));
+        const carried = me.items.map(item => item.name);
+        if (this.pile) {
+            const gone = this.pile.slice();
+            for (const item of pile) {
+                const i = gone.findIndex(g => g.name == item.name && g.worth == item.worth);
+                if (i >= 0)
+                    gone.splice(i, 1);
+            }
+            // Items we picked up ourselves (standing on our nest) aren't raids.
+            if (Math.round(me.pos.x) == nx && Math.round(me.pos.y) == ny) {
+                const before = this.carried.slice();
+                for (const name of carried) {
+                    const i = before.indexOf(name);
+                    if (i >= 0) {
+                        before.splice(i, 1);
+                        continue;
+                    }
+                    const j = gone.findIndex(g => g.name == name);
+                    if (j >= 0)
+                        gone.splice(j, 1);
+                }
+            }
+            if (gone.length > 0)
+                this.raids.push({ time: myData.gameTime, items: gone.map(g => g.name), worth: gone.reduce((sum, g) => sum + g.worth, 0) });
+        }
+        this.pile = pile;
+        this.carried = carried;
     }
     // True if you were hit in the last `ticks` ticks.
     wasJustHit(myData, ticks = 30) {

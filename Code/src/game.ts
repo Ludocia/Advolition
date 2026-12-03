@@ -633,6 +633,21 @@ class Game {
         }
         const note = Game.cleanLabel(shown.note);
         this.plans[robotID] = (target || note) ? { target: target, note: note } : null;
+        this.logPlan(robotID, note, target);
+    }
+
+    // Plan notes for Download logs: a line each time the note changes (the
+    // same note with a new target just counts as a repeat).
+    planLogs: { start: number, end: number, entry: string, note: string, count: number }[][] = [];
+    logPlan(robotID: number, note: string, target: Vector | null) {
+        const log = this.planLogs[robotID] || (this.planLogs[robotID] = []);
+        const last = log[log.length - 1];
+        if (last && last.note === note) {
+            if (last.end !== this.gameTime) { last.end = this.gameTime; last.count++; }
+            return;
+        }
+        const where = target ? ` at (${target.x}, ${target.y})` : '';
+        log.push({ start: this.gameTime, end: this.gameTime, entry: note ? `Plan: ${note}${where}` : target ? `Plan: go to (${target.x}, ${target.y})` : 'Plan: none', note: note, count: 1 });
     }
     marks: { pos: Vector, rgb: number[], bounty: number, time: number, drawn: number }[] = [];
 
@@ -1785,7 +1800,9 @@ class Game {
         let lines: string[] = [];
         this.arena.robots.forEach((robot, i) => {
             lines.push(`=== ${robot.name} ===`);
-            (this.fullLogs[i] || []).forEach(line => {
+            // The robot's log and its plan notes, in time order (gameTime counts down).
+            const merged = [...(this.fullLogs[i] || []), ...(this.planLogs[i] || [])].sort((a, b) => b.start - a.start);
+            merged.forEach(line => {
                 // Ticks since the start of the game (logs store gameTime, which counts down).
                 let start = this.duration - line.start, end = this.duration - line.end;
                 let when = line.count > 1 ? `${start}-${end}` : `${start}`;

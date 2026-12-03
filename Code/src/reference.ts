@@ -45,9 +45,10 @@ namespace Reference {
           example: 'const patrol = patrolTarget(myData);\nif (patrol) return new Move(findPath(myData, patrol)[0]);' },
 
         // Items
-        { group: 'Items', name: 'findItems', use: 'findItems(myData, { minWorth, raid, maxSteps, avoid, memory })',
-          about: 'Every item you know of and could go and take, best first. Each entry is { pos, item, steps, value }, where value is worth per step. Skips your own nest, locked items and unreachable ones. raid: true includes unlocked items on other nests; avoid(x, y) skips tiles; memory: this.memory skips tiles where a Take just failed.',
-          example: 'const items = findItems(myData, { minWorth: 20 });\nfor (const found of items) console.log(found.item.name, found.steps);' },
+        { group: 'Items', name: 'findItems', use: 'findItems(myData, { minWorth, minWorthPerBulk, raid, maxSteps, avoid, memory })',
+          about: 'Every item you know of and could go and take, best first. Each entry is { pos, item, steps, value }, where value is worth per step. Skips your own nest, locked items and unreachable ones. raid: true includes unlocked items on other nests; avoid(x, y) skips tiles; memory: this.memory skips tiles where a Take just failed; minWorthPerBulk skips items worth less than that per point of bulk (heavy, cheap gear slows you down).',
+          example: 'const items = findItems(myData, { minWorth: 20 });\nfor (const found of items) console.log(found.item.name, found.steps);\n// late in the game, only light, valuable items:\nconst late = bestItem(myData, { minWorthPerBulk: myData.gameTime < 2000 ? 10 : 0 });',
+          keys: 'bulk heavy light value worth per bulk late' },
         { group: 'Items', name: 'bestItem', use: 'bestItem(myData, options?)',
           about: 'The first (best) entry from findItems, or null. Takes the same options.',
           example: 'const best = bestItem(myData);\nif (best) return new Move(findPath(myData, best.pos)[0]);' },
@@ -91,8 +92,9 @@ namespace Reference {
           about: 'True if robot is standing on its own nest, where it repairs and where destroying it earns no bounty.',
           example: 'const targets = otherRobots(myData, 30).filter(r => !isOnOwnNest(r));' },
         { group: 'Robots and fighting', name: 'Memory', use: 'new Memory()',
-          about: 'Remembers where you were shot from, and where a Take failed. Create one in the constructor and call update(myData) at the start of run. Then: wasJustHit(myData, ticks = 30), recentShots(myData, forTicks = 1500), isDangerous(myData, x, y, radius = 4, forTicks = 1500), takeFailedAt(myData, x, y, forTicks = 300).',
-          example: '// in the constructor:\nthis.memory = new Memory();\n// at the start of run:\nthis.memory.update(myData);\nif (this.memory.wasJustHit(myData)) { /* fight or run */ }\nconst safe = bestItem(myData, { avoid: (x, y) => this.memory.isDangerous(myData, x, y) });' },
+          about: 'Remembers where you were shot from, where a Take failed, and raids on your nest. Create one in the constructor and call update(myData) at the start of run. Then: wasJustHit(myData, ticks = 30), recentShots(myData, forTicks = 1500), isDangerous(myData, x, y, radius = 4, forTicks = 1500), takeFailedAt(myData, x, y, forTicks = 300), wasRaided(myData, forTicks = 1500), recentRaids(myData, forTicks = 1500) as { time, items, worth }. A raid is noticed when your map of your nest is missing items you didn\'t take, so only once you stand on or scan your nest.',
+          example: '// in the constructor:\nthis.memory = new Memory();\n// at the start of run:\nthis.memory.update(myData);\nif (this.memory.wasJustHit(myData)) { /* fight or run */ }\nconst safe = bestItem(myData, { avoid: (x, y) => this.memory.isDangerous(myData, x, y) });\nif (this.memory.wasRaided(myData)) { /* guard the pile: stay closer to home */ }',
+          keys: 'shot danger remember raided raid stolen nest guard' },
 
         // Timing
         { group: 'Timing', name: 'ticksUntilNewItems', use: 'ticksUntilNewItems(myData)',
@@ -127,12 +129,12 @@ namespace Reference {
 
         // Debugging
         { group: 'Debugging', name: 'Why is my robot stuck?', use: 'me.lastAction, console.log',
-          about: 'If your robot repeats itself or stands still, check how its last action went: lastAction.reason says why it failed (blocked by a wall or robot, locked item, ...). The log under each robot shows the same; Download logs saves it all. console.log prints to the browser console (F12).',
+          about: 'If your robot repeats itself or stands still, check how its last action went: lastAction.reason says why it failed (blocked by a wall or robot, locked item, ...). The log under each robot shows the same; Download logs saves it all, with the notes your robot passed to this.show as Plan: lines. console.log prints to the browser console (F12).',
           example: 'const last = me.lastAction;\nif (last && last.status === \'failed\') console.log(myData.gameTime, last.command, last.reason);',
           keys: 'stuck debug error bug fail failed loop why not working log' },
 
         { group: 'Debugging', name: 'show', use: 'this.show(target, note)',
-          about: 'Shows your plan in the arena (with Show plans ticked): the route to target as a dotted line and note above your robot. It stays until you call show again; this.show(null) clears it. It doesn\'t change how the game plays.',
+          about: 'Shows your plan in the arena (with Show plans ticked): the route to target as a dotted line and note above your robot. It stays until you call show again; this.show(null) clears it. It doesn\'t change how the game plays. Download logs lists each new note as a Plan: line, so you can read the plans back after the game.',
           example: 'this.show(best.pos, best.item.name);\nreturn new Move(findPath(myData, best.pos)[0]);',
           keys: 'show plan draw route target note display see thinking debug' },
 
