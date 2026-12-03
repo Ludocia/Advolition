@@ -921,6 +921,12 @@ class Game {
         this.programs.forEach(program => program.stop());
     }
     requestAttack(robotID, action) {
+        // Shooting at the tile you're on can't hit anything.
+        const pos = this.arena.robots[robotID].pos;
+        if (Math.round(action.target.x) == pos.x && Math.round(action.target.y) == pos.y) {
+            this.setActionResult(robotID, 'attack', "can't attack your own tile");
+            return;
+        }
         let delay = this.arena.robots[robotID].stats.getActionTime();
         this.events.push(new GameEvent(robotID, action, this.gameTime - delay));
     }
@@ -1355,8 +1361,12 @@ class Game {
         this.equipItems(this.arena.robots[event.robotID]);
     }
     requestScan(robotID, call) {
-        // Set scan range and delay.
+        // Set scan range and delay. Without a Scanner there's nothing to see.
         call.range = this.arena.robots[robotID].stats.scanRange;
+        if (call.range <= 0) {
+            this.setActionResult(robotID, 'scan', 'no Scanner equipped');
+            return;
+        }
         let delay = this.arena.robots[robotID].stats.getActionTime();
         // Add action to event queue.
         this.events.push(new GameEvent(robotID, call, this.gameTime - delay));

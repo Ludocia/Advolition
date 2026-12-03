@@ -34,7 +34,7 @@ namespace Workshop {
 class MyRobot extends Program {
     constructor() {
         super();
-        this.memory = new Memory();   // remembers where we were shot from
+        this.memory = new Memory();   // remembers where we were shot from, and failed Takes
         this.turns = 0;
     }
 
@@ -66,15 +66,18 @@ class MyRobot extends Program {
         }
 
         // Step 3. Time to go home? Items only score once they're on the nest,
-        // so allow for the walk (with some to spare).
+        // so allow for the walk (with some to spare). From here on, we only
+        // go somewhere if there's time to get there and back (hasTime).
+        const hasTime = (target) => timeForTrip(myData, target) * 1.3 + 100 < myData.gameTime;
         if (!atHome && myData.gameTime < ticksToReach(myData, home, true) * 1.5 + 100) return this.goTo(myData, home);
 
         // Step 4. Bank: at home, drop everything we're carrying.
         if (atHome && loot.length > 0) return new Drop(loot[0].name);
 
-        // Step 5. Pick up a valuable item on this tile, if we're allowed to.
+        // Step 5. Pick up a valuable item on this tile, if we're allowed to
+        // (and a Take here hasn't just failed: the nest may be locked).
         const itemHere = myData.itemMap[here.x][here.y].find(i => i.stats.worth > 0 && canTake(myData, here.x, here.y, i));
-        if (!atHome && itemHere && me.items.length < me.stats.maxCarry) return new Take(itemHere.name);
+        if (!atHome && itemHere && !this.memory.takeFailedAt(myData, here.x, here.y) && me.items.length < me.stats.maxCarry) return new Take(itemHere.name);
 
         // Step 6. Look around every few turns (the map only updates when we scan).
         if (this.turns % 6 === 1) return new Scan();
@@ -85,19 +88,24 @@ class MyRobot extends Program {
         }
 
         // Step 8. Collect: the best item we know of (worth per step), keeping
-        // away from where we were recently shot from.
-        const best = bestItem(myData, { avoid: (x, y) => this.memory.isDangerous(myData, x, y) });
-        if (best) return this.goTo(myData, best.pos);
+        // away from where we were recently shot from, and from tiles where a
+        // Take just failed.
+        const best = bestItem(myData, { memory: this.memory, avoid: (x, y) => this.memory.isDangerous(myData, x, y) });
+        if (best && hasTime(best.pos)) return this.goTo(myData, best.pos);
 
-        // Step 9. Explore: the nearest edge of the map we've seen.
+        // Step 9. Explore: the nearest edge of the map we've seen. Standing on
+        // it? Scan to see what's beyond.
         const edge = nearestTile(myData, (x, y) => isFrontier(myData, x, y));
-        if (edge && !edge.isEqualTo(here)) return this.goTo(myData, edge);
+        if (edge && edge.isEqualTo(here)) return new Scan();
+        if (edge && hasTime(edge)) return this.goTo(myData, edge);
 
         // Step 10. Patrol: new items keep appearing, so go and look at the
         // places we haven't seen for longest.
         const patrol = patrolTarget(myData);
-        if (patrol) return this.goTo(myData, patrol);
-        return new Scan();
+        if (patrol && hasTime(patrol)) return this.goTo(myData, patrol);
+
+        // Nothing worth the trip: wait at home.
+        return atHome ? new Scan() : this.goTo(myData, home);
     }
 
     // One step toward the target: around other robots if we can, otherwise
@@ -111,7 +119,11 @@ class MyRobot extends Program {
 }
 
 // Ideas to try:
-// - Raid: bestItem(myData, { raid: true }) also finds unlocked items on other nests.
+// - Raid: bestItem(myData, { raid: true, memory: this.memory }) also finds
+//   unlocked items on other nests.
+// - Defend your nest: at home, expiringItems(myData) lists banked items whose
+//   lock is about to run out. Take one with its index, then Drop it, to lock
+//   it again: new Take(e.item.name, e.index).
 // - Hub prizes: ticksUntilHubPrize(myData) and hubCenter(myData) say when and
 //   where the next one appears.
 // - Hunt: otherRobots(myData) lists robots you've seen; duel() says who'd win.

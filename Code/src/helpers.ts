@@ -79,6 +79,14 @@ function findPath(myData: ScanData, target: Vector, allowUnknown: boolean = fals
  * (unlike gameTime, which counts down).
  */
 
+// Throws a clear error when a helper is given the wrong kind of argument.
+function checkArg(ok: any, helper: string, what: string, got: any) {
+    if (ok) return;
+    let shown: string;
+    try { shown = typeof got == 'object' && got !== null ? JSON.stringify(got).slice(0, 40) : String(got); } catch (e) { shown = typeof got; }
+    throw new Error(`${helper}: expected ${what}, got ${shown}`);
+}
+
 // True if the robot knows the tile at x, y and can walk on it.
 function canWalk(myData: ScanData, x: number, y: number): boolean {
     if (x < 0 || y < 0 || x >= myData.mapSize.x || y >= myData.mapSize.y) return false;
@@ -91,6 +99,7 @@ function canWalk(myData: ScanData, x: number, y: number): boolean {
 // to every tile, as distances[x][y], over tiles the robot knows (and
 // unscanned ones too, if allowUnknown). Infinity where there's no known route.
 function distanceMap(myData: ScanData, from: Vector, allowUnknown: boolean = false): number[][] {
+    checkArg(from && typeof from.x == 'number', 'distanceMap', 'a position {x, y}', from);
     const width = myData.mapSize.x, height = myData.mapSize.y;
     const me = myData.robots[myData.myID];
     const open = (x: number, y: number) => {
@@ -144,6 +153,7 @@ function distanceMap(myData: ScanData, from: Vector, allowUnknown: boolean = fal
 // Steps from your robot to `target` by the quickest known route (Infinity
 // if there is none).
 function walkingDistance(myData: ScanData, target: Vector, allowUnknown: boolean = false): number {
+    checkArg(target && typeof target.x == 'number', 'walkingDistance', 'a position {x, y}', target);
     const me = myData.robots[myData.myID];
     const path = findPath(myData, target, allowUnknown);
     if (Math.round(me.pos.x) == Math.round(target.x) && Math.round(me.pos.y) == Math.round(target.y)) return 0;
@@ -160,10 +170,24 @@ function ticksToReach(myData: ScanData, target: Vector, allowUnknown: boolean = 
     return Math.ceil(walkingDistance(myData, target, allowUnknown) * (me.stats.bulk + 1));
 }
 
+// About how many ticks a trip to `target` and then home takes at your
+// current bulk (Infinity if there's no known route). Compare it with
+// myData.gameTime to see if there's time to go there and still get home.
+function timeForTrip(myData: ScanData, target: Vector): number {
+    checkArg(target && typeof target.x == 'number', 'timeForTrip', 'a position {x, y}', target);
+    const me = myData.robots[myData.myID];
+    const tx = Math.round(target.x), ty = Math.round(target.y);
+    if (tx < 0 || ty < 0 || tx >= myData.mapSize.x || ty >= myData.mapSize.y) return Infinity;
+    const out = distanceMap(myData, new Vector(me.pos.x, me.pos.y), true)[tx][ty];
+    const back = distanceMap(myData, new Vector(me.nest.x, me.nest.y), true)[tx][ty];
+    return Math.ceil((out + back) * (me.stats.bulk + 1));
+}
+
 // The closest tile, by walking distance, for which test(x, y) is true, or
 // null if none can be reached. For example, the nearest unexplored edge:
 // nearestTile(myData, (x, y) => isFrontier(myData, x, y))
 function nearestTile(myData: ScanData, test: (x: number, y: number) => boolean, allowUnknown: boolean = false): Vector | null {
+    checkArg(typeof test == 'function', 'nearestTile', 'a test function (x, y) => true or false', test);
     const me = myData.robots[myData.myID];
     const dist = distanceMap(myData, new Vector(me.pos.x, me.pos.y), allowUnknown);
     let best: Vector | null = null, bestDistance = Infinity;
@@ -226,11 +250,31 @@ function nestOwner(myData: ScanData, x: number, y: number): number {
 // (as far as it knows): items put down on another robot's nest in the last
 // 1,200 ticks are locked, and so is the nest of a destroyed robot.
 function canTake(myData: ScanData, x: number, y: number, item: Item): boolean {
+    checkArg(item && item.stats, 'canTake', 'an item (from myData.itemMap[x][y])', item);
     const owner = nestOwner(myData, x, y);
     if (owner == myData.myID) return true;
     const robot = owner >= 0 ? myData.robots[owner] : null;
     if (robot && !robot.isAlive) return false;
     return !(item.lockedUntil !== undefined && myData.gameTime > item.lockedUntil);
+}
+
+// Items on your own nest whose lock runs out within `withinTicks` (or that
+// are already unlocked), worth at least `minWorth`, most valuable first, as
+// { item, index }. Picking one up and putting it down again restarts its
+// lock, so raiders can't take it: stand on your nest and
+//     const e = expiringItems(myData)[0];
+//     if (e) return new Take(e.item.name, e.index);   // then Drop it next turn
+// Only accurate while you stand on your nest (your map of that tile is
+// updated as you take and drop).
+function expiringItems(myData: ScanData, withinTicks: number = 250, minWorth: number = 10) {
+    const me = myData.robots[myData.myID];
+    const pile = myData.itemMap[Math.round(me.nest.x)][Math.round(me.nest.y)];
+    const list: { item: Item, index: number }[] = [];
+    pile.forEach((item, index) => {
+        if (item.stats.worth < minWorth) return;
+        if (item.lockedUntil === undefined || myData.gameTime - item.lockedUntil <= withinTicks) list.push({ item: item, index: index });
+    });
+    return list.sort((a, b) => b.item.stats.worth - a.item.stats.worth);
 }
 
 // The items your robot unequipped (its loot), and their total worth.
@@ -250,7 +294,8 @@ function carriedWorth(myData: ScanData): number {
 //   avoid: a function (x, y) that returns true for tiles to keep away from.
 // Items on your own nest, items you couldn't take (locked), and items you
 // can't reach are left out.
-function findItems(myData: ScanData, options: { minWorth?: number, raid?: boolean, maxSteps?: number, avoid?: (x: number, y: number) => boolean } = {}) {
+//   memory: your Memory; tiles where a Take failed recently are skipped.
+function findItems(myData: ScanData, options: { minWorth?: number, raid?: boolean, maxSteps?: number, avoid?: (x: number, y: number) => boolean, memory?: Memory } = {}) {
     const minWorth = options.minWorth ?? 1, raid = options.raid ?? false, maxSteps = options.maxSteps ?? Infinity;
     const me = myData.robots[myData.myID];
     const dist = distanceMap(myData, new Vector(me.pos.x, me.pos.y));
@@ -264,6 +309,7 @@ function findItems(myData: ScanData, options: { minWorth?: number, raid?: boolea
             if (owner >= 0 && !raid) continue;
             if (owner < 0 && myData.tiles[myData.tileMap[x][y]]?.name == 'Nest' && !raid) continue;   // a nest whose owner we haven't seen
             if (options.avoid && options.avoid(x, y)) continue;
+            if (options.memory && options.memory.takeFailedAt(myData, x, y)) continue;
             for (const item of myData.itemMap[x][y]) {
                 if (item.stats.worth < minWorth || !canTake(myData, x, y, item)) continue;
                 found.push({ pos: new Vector(x, y), item: item, steps: steps, value: item.stats.worth / Math.max(1, steps) });
@@ -274,7 +320,7 @@ function findItems(myData: ScanData, options: { minWorth?: number, raid?: boolea
 }
 
 // The best item findItems finds (same options), or null.
-function bestItem(myData: ScanData, options: { minWorth?: number, raid?: boolean, maxSteps?: number, avoid?: (x: number, y: number) => boolean } = {}) {
+function bestItem(myData: ScanData, options: { minWorth?: number, raid?: boolean, maxSteps?: number, avoid?: (x: number, y: number) => boolean, memory?: Memory } = {}) {
     return findItems(myData, options)[0] ?? null;
 }
 
@@ -294,6 +340,7 @@ function otherRobots(myData: ScanData, maxAge: number = Infinity) {
 // True if `robot` is standing on its own nest (where it repairs, and where
 // destroying it earns no bounty).
 function isOnOwnNest(robot: RobotData): boolean {
+    checkArg(robot && robot.pos && robot.nest, 'isOnOwnNest', 'a robot (from otherRobots or myData.robots)', robot);
     return Math.round(robot.pos.x) == Math.round(robot.nest.x) && Math.round(robot.pos.y) == Math.round(robot.nest.y);
 }
 
@@ -301,6 +348,7 @@ function isOnOwnNest(robot: RobotData): boolean {
 // map shows: no known wall or door, and no other robot, in the way (checked
 // both ways along the line, as the game does). Range is unlimited.
 function canHit(myData: ScanData, target: Vector): boolean {
+    checkArg(target && typeof target.x == 'number', 'canHit', 'a position {x, y}', target);
     const me = myData.robots[myData.myID];
     const from = new Vector(Math.round(me.pos.x), Math.round(me.pos.y));
     const to = new Vector(Math.round(target.x), Math.round(target.y));
@@ -321,6 +369,8 @@ function canHit(myData: ScanData, target: Vector): boolean {
 // The damage one hit from `attacker` would do to `defender` (both RobotData,
 // using their equipped gear), after the defender's shields.
 function hitDamage(myData: ScanData, attacker: RobotData, defender: RobotData): number {
+    checkArg(attacker && attacker.stats, 'hitDamage', 'a robot as the attacker', attacker);
+    checkArg(defender && defender.stats, 'hitDamage', 'a robot as the defender', defender);
     const maxBlock = myData.rules ? myData.rules.maxShieldBlock : 0.5;
     let total = 0;
     for (let e = 0; e < attacker.stats.attack.length; e++) {
@@ -336,6 +386,7 @@ function hitDamage(myData: ScanData, attacker: RobotData, defender: RobotData): 
 // if you would finish first (when you start firing at the same time).
 // Uses `other` as your robot last saw it.
 function duel(myData: ScanData, other: RobotData) {
+    checkArg(other && other.stats, 'duel', 'a robot (from otherRobots or myData.robots), not an ID', other);
     const me = myData.robots[myData.myID];
     const hitsNeeded = (damage: number, armor: number) => damage <= 0 ? Infinity : Math.floor(armor / damage) + 1;
     const myHits = hitsNeeded(hitDamage(myData, me, other), other.stats.armor);
@@ -374,9 +425,17 @@ function ticksUntilHubPrize(myData: ScanData): number {
 class Memory {
     shots: { pos: Vector, time: number, attackerID: number }[] = [];
     lastHitTime: number | null = null;
+    failedTakes: { pos: Vector, time: number, reason: string }[] = [];
+    lastActionTime: number | null = null;
 
     update(myData: ScanData) {
         const me = myData.robots[myData.myID];
+        // A Take that failed (the item is locked, or gone): remember the tile.
+        const last = me.lastAction;
+        if (last && last.command == 'take' && last.status == 'failed' && last.time !== this.lastActionTime) {
+            this.lastActionTime = last.time;
+            this.failedTakes.push({ pos: new Vector(me.pos.x, me.pos.y), time: last.time, reason: last.reason || '' });
+        }
         const hit = me.lastHit;
         if (hit && hit.time !== this.lastHitTime) {
             this.lastHitTime = hit.time;
@@ -397,6 +456,13 @@ class Memory {
     // last `forTicks` ticks: a place to keep away from.
     isDangerous(myData: ScanData, x: number, y: number, radius: number = 4, forTicks: number = 1500): boolean {
         return this.recentShots(myData, forTicks).some(s => s.pos.getDistanceTo(new Vector(x, y)) <= radius);
+    }
+
+    // True if a Take failed at x, y in the last `forTicks` ticks (it's locked,
+    // or the item has gone): findItems and bestItem skip such tiles when you
+    // pass them { memory: this.memory }.
+    takeFailedAt(myData: ScanData, x: number, y: number, forTicks: number = 300): boolean {
+        return this.failedTakes.some(f => f.pos.x == x && f.pos.y == y && f.time - myData.gameTime <= forTicks);
     }
 
     // True if you were hit in the last `ticks` ticks.

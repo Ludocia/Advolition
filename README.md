@@ -158,7 +158,7 @@ A robot's stats are its base stats plus the stats of all its equipped items. Wor
 
 Every robot starts with a Blaster, a Scanner and Armor. The other items are only found in the dungeon.
 
-Without an equipped Scanner, a robot's scan range is 0.
+Without an equipped Scanner, a robot's scan range is 0, and `Scan` fails with `no Scanner equipped`.
 
 Each item is defined as its own subclass of `Item` in [`Code/src/items.ts`](Code/src/items.ts). To add an item, create a new subclass there and add it to the item list in `Code/src/world_data.ts`. To add a treasure, add a `[name, worth, bulk]` entry to the treasure list there.
 
@@ -210,6 +210,7 @@ Starting positions are fair. Each nest is in the middle of its own quarter's hom
 ## What changed for robot programs
 Rule changes sometimes change the data your program gets. Robots saved as cards keep their old code, so check this list if a robot that used to work starts logging program errors.
 
+- **A scan with no Scanner equipped fails** with `no Scanner equipped` (it used to see only your own tile), and **an attack at your own tile fails** with `can't attack your own tile`. Like other failed actions, they take no time, and the program is called again on the next tick.
 - **Helpers.** Programs can now call built-in helpers for routes, exploring, choosing items, fighting and timing (see "Helpers"), and `myData.rules` gives the game's settings and schedule. A program that defines its own function or class with the same name as a helper (such as `Memory` or `canTake`) still works: its own version is used.
 - **Hub prizes.** Every 500 ticks from tick 5,000 to 9,500, a treasure (one of the three most valuable kinds, but worth only about 25 to 40, a little more the later it appears) is put on the middle tile of the hub, (12, 12). It's an ordinary item: scan the hub to see it and `Take` it there.
 - **Items lost on death are logged as lost.** A destroyed robot's log now says `Loses its <item> (destroyed)` for each item it had, instead of `drops its`, and a voluntary drop is logged as `Drops its <item>`.
@@ -318,6 +319,7 @@ In the examples, `me` is `myData.robots[myData.myID]` and `home` is `new Vector(
 |---|---|
 | `walkingDistance(myData, target, allowUnknown?)` | Steps to `target` by the quickest known route (a diagonal step counts 1.41), or `Infinity`. |
 | `ticksToReach(myData, target, allowUnknown?)` | About how many ticks the walk takes at your current bulk: steps × (bulk + 1). |
+| `timeForTrip(myData, target)` | About how many ticks a trip to `target` and then back home takes. Late in the game, only set off if `timeForTrip(myData, target) * 1.3 + 100 < myData.gameTime`, or the robot may not get home in time. |
 | `distanceMap(myData, from, allowUnknown?)` | Walking distances from `from` to every tile, as `distances[x][y]` (`Infinity` where there's no known route). Use it instead of calling `walkingDistance` for many tiles. |
 | `nearestTile(myData, test, allowUnknown?)` | The closest tile, by walking distance, for which `test(x, y)` is true, or `null`. |
 | `canWalk(myData, x, y)` | `true` if you've scanned the tile and can walk on it. |
@@ -337,16 +339,25 @@ const target = edge || patrolTarget(myData);
 ### Items
 | Helper | Returns |
 |---|---|
-| `findItems(myData, options?)` | Every item you know of and could go and take, best first, as `{ pos, item, steps, value }` where `value` is worth per step. Items on your own nest, locked items and items you can't reach are left out. Options: `minWorth` (default 1), `raid` (default `false`; `true` includes unlocked items on other robots' nests), `maxSteps`, and `avoid`, a function `(x, y)` that returns `true` for tiles to stay away from. |
+| `findItems(myData, options?)` | Every item you know of and could go and take, best first, as `{ pos, item, steps, value }` where `value` is worth per step. Items on your own nest, locked items and items you can't reach are left out. Options: `minWorth` (default 1), `raid` (default `false`; `true` includes unlocked items on other robots' nests), `maxSteps`, `avoid`, a function `(x, y)` that returns `true` for tiles to stay away from, and `memory`, your `Memory`: tiles where a `Take` failed in the last 300 ticks are skipped. `canTake` goes by what you last saw, so it can't know that a nest's owner was destroyed since; passing `memory` stops your robot from trying again and again. |
 | `bestItem(myData, options?)` | The first entry of `findItems`, or `null`. |
 | `canTake(myData, x, y, item)` | `true` unless the lock rules stop you taking `item` from that tile, as far as you know: it was put down on another robot's nest less than 1,200 ticks ago, or that robot is destroyed. |
 | `lootItems(myData)` | The items you carry but haven't equipped. |
 | `carriedWorth(myData)` | Their total worth. |
 | `nestOwner(myData, x, y)` | The ID of the robot whose nest is there (once you've scanned that robot), or -1. |
+| `expiringItems(myData, withinTicks = 250, minWorth = 10)` | Items on your own nest whose lock runs out within `withinTicks` (or has already run out), most valuable first, as `{ item, index }`. See "Defending your nest" below. |
 
 ```javascript
-const best = bestItem(myData, { minWorth: 10 });
+const best = bestItem(myData, { minWorth: 10, memory: this.memory });
 if (best) return new Move(findPath(myData, best.pos)[0]);
+```
+
+**Defending your nest.** Items you bank are locked for 1,200 ticks; after that, any robot standing on your nest can take them. Picking an item up and putting it down again starts its lock over. So while you're home, re-lock the valuable items whose lock is about to run out. Use the item's index, so you take that exact copy (`Take` without an index takes the most valuable copy, which may be one that's still locked for ages):
+```javascript
+if (atHome && me.items.length < me.stats.maxCarry) {
+    const e = expiringItems(myData)[0];
+    if (e) return new Take(e.item.name, e.index);   // drop it again on your next turn
+}
 ```
 
 ### Other robots and fighting
@@ -371,6 +382,9 @@ run(myData) {
 - `wasJustHit(myData, ticks = 30)`: hit in the last `ticks` ticks.
 - `recentShots(myData, forTicks = 1500)`: the shots at you in that time, newest first, as `{ pos, time, attackerID }`. When the shooter was out of scan range, `pos` is a guess 4 tiles away in the direction the shot came from.
 - `isDangerous(myData, x, y, radius = 4, forTicks = 1500)`: `true` within `radius` tiles of a recent shot's `pos`.
+- `takeFailedAt(myData, x, y, forTicks = 300)`: `true` if a `Take` failed on that tile in the last `forTicks` ticks (the item was locked, or gone). Pass `memory: this.memory` to `findItems` or `bestItem` to skip such tiles.
+
+If you call a helper with the wrong kind of argument, it throws an error that says so, such as `duel: expected a robot (from otherRobots or myData.robots), not an ID, got 1`. Your robot's log shows it with the line number.
 
 ### Timing
 | Helper | Returns |
@@ -393,7 +407,8 @@ run(myData) {
   | Command | Reasons |
   |---|---|
   | `move` | `blocked by Wall` (or another tile name), `blocked by <robot name>`, `already there` (a move to the tile you're on) |
-  | `attack` | `missed`, `blocked by Wall` (or Door), `target is protected` |
+  | `attack` | `missed`, `blocked by Wall` (or Door), `target is protected`, `can't attack your own tile` |
+  | `scan` | `no Scanner equipped` |
   | `take` | `no <item> here`, `no <item> at index <n>`, `inventory full`, `nest is locked while its owner is destroyed`, `<item> was banked too recently` |
   | `drop`, `equip`, `unequip` | `has no <item>`, `has no <item> at index <n>` |
   | `equip` | `<item> is already equipped` |

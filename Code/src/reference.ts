@@ -5,19 +5,24 @@
  * section has the same entries in more detail.
  */
 namespace Reference {
-    type Entry = { group: string, name: string, use: string, about: string, example: string };
+    type Entry = { group: string, name: string, use: string, about: string, example: string, keys?: string };
 
     export const ENTRIES: Entry[] = [
         // Getting around
         { group: 'Getting around', name: 'findPath', use: 'findPath(myData, target, allowUnknown?, avoidRobots?)',
           about: 'The quickest known route to target, as a list of steps (empty if there is none). Move along it one step at a time.',
-          example: 'const route = findPath(myData, target, false, true);\nif (route.length > 0) return new Move(route[0]);' },
+          example: 'const route = findPath(myData, target, false, true);\nif (route.length > 0) return new Move(route[0]);',
+          keys: 'go home walk route move path way travel stuck around' },
         { group: 'Getting around', name: 'walkingDistance', use: 'walkingDistance(myData, target, allowUnknown?)',
           about: 'Steps from your robot to target by the quickest known route (a diagonal step counts 1.41). Infinity if there is no route.',
           example: 'const steps = walkingDistance(myData, home);' },
         { group: 'Getting around', name: 'ticksToReach', use: 'ticksToReach(myData, target, allowUnknown?)',
           about: 'About how many ticks the walk to target takes at your current bulk. Handy for getting home before the game ends.',
           example: 'if (myData.gameTime < ticksToReach(myData, home, true) * 1.5 + 100) {\n    // time to head home\n}' },
+        { group: 'Getting around', name: 'timeForTrip', use: 'timeForTrip(myData, target)',
+          about: 'About how many ticks a trip to target and then back home takes. Use it to only set off when there is time to get back before the game ends.',
+          example: 'const hasTime = (p) => timeForTrip(myData, p) * 1.3 + 100 < myData.gameTime;\nif (best && hasTime(best.pos)) { /* go */ }',
+          keys: 'end of game time left round trip back home late' },
         { group: 'Getting around', name: 'distanceMap', use: 'distanceMap(myData, from, allowUnknown?)',
           about: 'Walking distances from one tile to every tile, as distances[x][y] (Infinity where unreachable). Faster than calling walkingDistance many times.',
           example: 'const fromHome = distanceMap(myData, home);\nconst stepsHomeFromHere = fromHome[me.pos.x][me.pos.y];' },
@@ -41,7 +46,7 @@ namespace Reference {
 
         // Items
         { group: 'Items', name: 'findItems', use: 'findItems(myData, { minWorth, raid, maxSteps, avoid })',
-          about: 'Every item you know of and could go and take, best first. Each entry is { pos, item, steps, value }, where value is worth per step. Skips your own nest, locked items and unreachable ones. raid: true includes unlocked items on other nests; avoid(x, y) skips tiles.',
+          about: 'Every item you know of and could go and take, best first. Each entry is { pos, item, steps, value }, where value is worth per step. Skips your own nest, locked items and unreachable ones. raid: true includes unlocked items on other nests; avoid(x, y) skips tiles; memory: this.memory skips tiles where a Take just failed.',
           example: 'const items = findItems(myData, { minWorth: 20 });\nfor (const found of items) console.log(found.item.name, found.steps);' },
         { group: 'Items', name: 'bestItem', use: 'bestItem(myData, options?)',
           about: 'The first (best) entry from findItems, or null. Takes the same options.',
@@ -58,6 +63,11 @@ namespace Reference {
         { group: 'Items', name: 'nestOwner', use: 'nestOwner(myData, x, y)',
           about: 'The ID of the robot whose nest is at x, y (once you have scanned that robot), or -1.',
           example: 'const owner = nestOwner(myData, x, y);' },
+
+        { group: 'Items', name: 'expiringItems', use: 'expiringItems(myData, withinTicks = 250, minWorth = 10)',
+          about: 'Defend your nest: items on your nest whose lock runs out within withinTicks, most valuable first, as { item, index }. Picking one up and putting it down again restarts its 1,200-tick lock, so raiders can\'t take it. Use the index so you take that exact copy.',
+          example: 'if (atHome && me.items.length < me.stats.maxCarry) {\n    const e = expiringItems(myData)[0];\n    if (e) return new Take(e.item.name, e.index);\n}\n// next turn, the bank step drops it again',
+          keys: 'defend nest raid raiders lock relock re-lock rebank protect pile' },
 
         // Other robots and fighting
         { group: 'Robots and fighting', name: 'otherRobots', use: 'otherRobots(myData, maxAge?)',
@@ -76,7 +86,7 @@ namespace Reference {
           about: 'True if robot is standing on its own nest, where it repairs and where destroying it earns no bounty.',
           example: 'const targets = otherRobots(myData, 30).filter(r => !isOnOwnNest(r));' },
         { group: 'Robots and fighting', name: 'Memory', use: 'new Memory()',
-          about: 'Remembers where you were shot from. Create one in the constructor and call update(myData) at the start of run. Then: wasJustHit(myData, ticks = 30), recentShots(myData, forTicks = 1500), isDangerous(myData, x, y, radius = 4, forTicks = 1500).',
+          about: 'Remembers where you were shot from, and where a Take failed. Create one in the constructor and call update(myData) at the start of run. Then: wasJustHit(myData, ticks = 30), recentShots(myData, forTicks = 1500), isDangerous(myData, x, y, radius = 4, forTicks = 1500), takeFailedAt(myData, x, y, forTicks = 300).',
           example: '// in the constructor:\nthis.memory = new Memory();\n// at the start of run:\nthis.memory.update(myData);\nif (this.memory.wasJustHit(myData)) { /* fight or run */ }\nconst safe = bestItem(myData, { avoid: (x, y) => this.memory.isDangerous(myData, x, y) });' },
 
         // Timing
@@ -88,7 +98,8 @@ namespace Reference {
           example: 'const hub = hubCenter(myData);\nif (hub && ticksUntilHubPrize(myData) < ticksToReach(myData, hub) + 50) {\n    // head for the hub\n}' },
         { group: 'Timing', name: 'hubCenter', use: 'hubCenter(myData)',
           about: 'The middle tile of the hub room, where hub prizes appear, or null if the map has no hub.',
-          example: 'const hub = hubCenter(myData);' },
+          example: 'const hub = hubCenter(myData);\nconst due = ticksUntilHubPrize(myData);\nif (hub && due >= 0 && due < ticksToReach(myData, hub) + 80) {\n    // be on the hub when the prize appears\n    if (here.isEqualTo(hub)) return new Scan();\n    return new Move(findPath(myData, hub)[0]);\n}',
+          keys: 'prize hub race centre center' },
         { group: 'Timing', name: 'myData.rules', use: 'myData.rules',
           about: 'The game\'s rules and schedule: duration, freshBankLock, respawnDelay, respawnProtection, bountyShare, maxShieldBlock, nestRepairInterval, newItemTimes, hub and hubPrizeTimes. Times are gameTime values, which count down.',
           example: 'const lock = myData.rules.freshBankLock;' },
@@ -102,6 +113,18 @@ namespace Reference {
         { group: 'Actions', name: 'Unequip', use: 'new Unequip(itemName, index?)', about: 'Unequips the named item.', example: 'return new Unequip(\'Scanner\');' },
         { group: 'Actions', name: 'Attack', use: 'new Attack(target)', about: 'Fires all equipped weapons along a straight line toward target. The shot lands when the action finishes.', example: 'return new Attack(enemy.pos);' },
         { group: 'Actions', name: 'Say', use: 'new Say(message)', about: 'Writes a message in your robot\'s log. Takes no time.', example: 'return new Say(\'Heading home\');' },
+
+        // Positions
+        { group: 'Positions', name: 'Vector', use: 'new Vector(x, y)',
+          about: 'A position. Positions in myData are plain {x, y} objects; wrap one in new Vector(p.x, p.y) to use isEqualTo, getDistanceTo (straight-line distance), add or subtract. Helpers and actions accept either.',
+          example: 'const here = new Vector(me.pos.x, me.pos.y);\nif (here.isEqualTo(home)) { /* at home */ }\nconst d = here.getDistanceTo(target);',
+          keys: 'position pos x y distance equal coordinates' },
+
+        // Debugging
+        { group: 'Debugging', name: 'Why is my robot stuck?', use: 'me.lastAction, console.log',
+          about: 'If your robot repeats itself or stands still, check how its last action went: lastAction.reason says why it failed (blocked by a wall or robot, locked item, ...). The log under each robot shows the same; Download logs saves it all. console.log prints to the browser console (F12).',
+          example: 'const last = me.lastAction;\nif (last && last.status === \'failed\') console.log(myData.gameTime, last.command, last.reason);',
+          keys: 'stuck debug error bug fail failed loop why not working log' },
 
         // myData
         { group: 'myData', name: 'me', use: 'myData.robots[myData.myID]', about: 'Your own robot: pos, nest, stats, items, lastAction (how your last action went) and lastHit (who last shot you).', example: 'const me = myData.robots[myData.myID];\nconst home = new Vector(me.nest.x, me.nest.y);' },
@@ -152,6 +175,7 @@ namespace Reference {
         search.placeholder = 'Search, e.g. "item", "home", "fight"';
         search.setAttribute('aria-label', 'Search the helpers');
         const intro = el('p', 'hint', 'Built-in functions your robot can call. They cost no game time. Copy an example into your code. More in How to play → Helpers.');
+        const names = el('pre', 'reference-example reference-names', 'In the examples:\nconst me = myData.robots[myData.myID];\nconst here = new Vector(me.pos.x, me.pos.y);\nconst home = new Vector(me.nest.x, me.nest.y);\nconst atHome = here.isEqualTo(home);');
         const list = el('div', 'reference-list');
 
         let group = '';
@@ -164,7 +188,7 @@ namespace Reference {
             }
             const item = el('div', 'reference-entry');
             item.dataset.group = entry.group;
-            item.dataset.search = `${entry.name} ${entry.use} ${entry.about} ${entry.group} ${entry.example}`.toLowerCase();
+            item.dataset.search = `${entry.name} ${entry.use} ${entry.about} ${entry.group} ${entry.example} ${entry.keys || ''}`.toLowerCase();
             const use = el('code', 'reference-use', entry.use);
             const about = el('p', '', entry.about);
             const example = el('pre', 'reference-example', entry.example);
@@ -187,7 +211,7 @@ namespace Reference {
         };
         root.addEventListener('keydown', (e) => { if (e.key === 'Escape') toggle(false); });
 
-        root.append(head, search, intro, list);
+        root.append(head, search, intro, names, list);
         return root;
     }
 
