@@ -10,9 +10,9 @@
  * Move along it with `new Move(path[0])`.
  *
  * Unscanned tiles are avoided unless `allowUnknown` is true. Other robots
- * are only avoided if `avoidRobots` is true: then tiles where the robot's
- * map shows another robot (as of its scans) are treated as blocked, except
- * the target itself. Diagonal steps take longer, so the route prefers
+ * are only avoided if `avoidRobots` is true: then tiles where you saw
+ * another robot in the last 200 ticks are treated as blocked, except the
+ * target itself (robots seen longer ago have probably moved on). Diagonal steps take longer, so the route prefers
  * straight steps when they're just as short.
  */
 function findPath(myData: ScanData, target: Vector, allowUnknown: boolean = false, avoidRobots: boolean = false): Vector[] {
@@ -23,9 +23,13 @@ function findPath(myData: ScanData, target: Vector, allowUnknown: boolean = fals
     if (tx < 0 || ty < 0 || tx >= width || ty >= height) return [];
     if (sx == tx && sy == ty) return [];
 
+    const blocked = new Set<number>();
+    if (avoidRobots) for (const robot of myData.robots) {
+        if (robot && robot.robotID != myData.myID && robot.isAlive && robot.lastScan - myData.gameTime <= 200) blocked.add(Math.round(robot.pos.x) * height + Math.round(robot.pos.y));
+    }
     const canEnter = (x: number, y: number) => {
         const tile = myData.tileMap[x][y];
-        if (avoidRobots && !(x == tx && y == ty) && myData.robotMap[x][y] >= 0 && myData.robotMap[x][y] != myData.myID) return false;
+        if (blocked.has(x * height + y) && !(x == tx && y == ty)) return false;
         if (tile < 0) return allowUnknown;
         return me.stats.permissiveTerrain.includes(myData.tiles[tile].name);
     };
@@ -151,11 +155,13 @@ function distanceMap(myData: ScanData, from: Vector, allowUnknown: boolean = fal
 }
 
 // Steps from your robot to `target` by the quickest known route (Infinity
-// if there is none).
+// if there is none). With allowUnknown, when there is no known route it
+// counts on tiles you haven't seen being open.
 function walkingDistance(myData: ScanData, target: Vector, allowUnknown: boolean = false): number {
     checkArg(target && typeof target.x == 'number', 'walkingDistance', 'a position {x, y}', target);
     const me = myData.robots[myData.myID];
-    const path = findPath(myData, target, allowUnknown);
+    let path = findPath(myData, target);
+    if (path.length == 0 && allowUnknown) path = findPath(myData, target, true);
     if (Math.round(me.pos.x) == Math.round(target.x) && Math.round(me.pos.y) == Math.round(target.y)) return 0;
     if (path.length == 0) return Infinity;
     let steps = 0, at = new Vector(me.pos.x, me.pos.y);
@@ -164,23 +170,32 @@ function walkingDistance(myData: ScanData, target: Vector, allowUnknown: boolean
 }
 
 // About how many ticks it takes your robot to walk to `target`, at its
-// current bulk (Infinity if there's no known route).
+// current bulk (Infinity if there's no known route; with allowUnknown, the
+// route through unseen tiles is used when there is no known one).
 function ticksToReach(myData: ScanData, target: Vector, allowUnknown: boolean = false): number {
     const me = myData.robots[myData.myID];
     return Math.ceil(walkingDistance(myData, target, allowUnknown) * (me.stats.bulk + 1));
 }
 
-// About how many ticks a trip to `target` and then home takes at your
-// current bulk (Infinity if there's no known route). Compare it with
-// myData.gameTime to see if there's time to go there and still get home.
-function timeForTrip(myData: ScanData, target: Vector): number {
+// About how many ticks a trip to `target` and then home takes (Infinity if
+// there's no known route). The way out is at your current bulk; the way back
+// adds `extraBulk`, the bulk of what you mean to pick up there (an item's
+// item.stats.bulk). Compare it with myData.gameTime to see if there's time to
+// go there and still get home.
+function timeForTrip(myData: ScanData, target: Vector, extraBulk: number = 0): number {
     checkArg(target && typeof target.x == 'number', 'timeForTrip', 'a position {x, y}', target);
+    checkArg(typeof extraBulk == 'number' && extraBulk >= 0, 'timeForTrip', 'extraBulk as a number >= 0', extraBulk);
     const me = myData.robots[myData.myID];
     const tx = Math.round(target.x), ty = Math.round(target.y);
     if (tx < 0 || ty < 0 || tx >= myData.mapSize.x || ty >= myData.mapSize.y) return Infinity;
-    const out = distanceMap(myData, new Vector(me.pos.x, me.pos.y), true)[tx][ty];
-    const back = distanceMap(myData, new Vector(me.nest.x, me.nest.y), true)[tx][ty];
-    return Math.ceil((out + back) * (me.stats.bulk + 1));
+    // The known route if there is one (that's the one you'll walk), else one through unseen tiles.
+    const steps = (from: Vector) => {
+        const known = distanceMap(myData, from)[tx][ty];
+        return Number.isFinite(known) ? known : distanceMap(myData, from, true)[tx][ty];
+    };
+    const out = steps(new Vector(me.pos.x, me.pos.y));
+    const back = steps(new Vector(me.nest.x, me.nest.y));
+    return Math.ceil(out * (me.stats.bulk + 1) + back * (me.stats.bulk + extraBulk + 1));
 }
 
 // The closest tile, by walking distance, for which test(x, y) is true, or
@@ -275,6 +290,24 @@ function expiringItems(myData: ScanData, withinTicks: number = 250, minWorth: nu
         if (item.lockedUntil === undefined || myData.gameTime - item.lockedUntil <= withinTicks) list.push({ item: item, index: index });
     });
     return list.sort((a, b) => b.item.stats.worth - a.item.stats.worth);
+}
+
+// Ticks until the first item (worth at least `minWorth`) on your own nest
+// unlocks and can be raided: 0 if one already has, Infinity if none would.
+// Only your robot can restart a lock, and only standing on its nest, so a
+// robot that guards its pile should be home before this runs out:
+//     if (!atHome && nestUnlockIn(myData) < ticksToReach(myData, home) + 50) ...
+// Like expiringItems, it uses your map of your nest, which is up to date
+// when you last stood on it or scanned it.
+function nestUnlockIn(myData: ScanData, minWorth: number = 10): number {
+    const me = myData.robots[myData.myID];
+    const pile = myData.itemMap[Math.round(me.nest.x)][Math.round(me.nest.y)];
+    let soonest = Infinity;
+    for (const item of pile) {
+        if (item.stats.worth < minWorth) continue;
+        soonest = Math.min(soonest, item.lockedUntil === undefined ? 0 : Math.max(0, myData.gameTime - item.lockedUntil));
+    }
+    return soonest;
 }
 
 // The items your robot unequipped (its loot), and their total worth.

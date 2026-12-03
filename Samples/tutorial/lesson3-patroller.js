@@ -8,12 +8,11 @@
 // Your map is a memory: it only changes when you scan. New items keep
 // appearing all game (a set of four every 2,000 ticks, worth more later on),
 // but a robot that has finished exploring never sees them unless it goes
-// back to look. Lesson 2's robot just waits at home, so it misses most of
-// the game.
+// back to look. Once lesson 2's robot has explored everything, it just
+// waits at home, so it misses most of the game.
 //
 // The fix is to patrol: walk to the places we saw longest ago.
 // patrolTarget(myData) picks the nearest tile we haven't seen for 1,000
-// ticks. Standing on the exploring edge, we also scan instead of walking off.
 //
 // Two smaller lessons:
 //   - findPath can route around other robots (avoidRobots = true), so a
@@ -64,7 +63,7 @@ class Patroller extends Program {
         const best = bestItem(myData);
         if (best) return this.goTo(myData, best.pos, best.item.name);
 
-        // 7. Explore. NEW: standing on the edge? Scan to see past it.
+        // 7. Explore. Standing on the edge? Scan to see past it.
         const edge = nearestTile(myData, (x, y) => isFrontier(myData, x, y));
         if (edge && edge.isEqualTo(here)) return new Scan();
         if (edge) return this.goTo(myData, edge, 'explore');

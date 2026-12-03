@@ -13,7 +13,8 @@
 // Each step takes about (bulk + 1) ticks, so:
 //   - ticksToReach(myData, home) says how long the walk home takes, and
 //   - timeForTrip(myData, target) how long it takes to go somewhere AND
-//     get back home.
+//     get back home. Picking an item up adds its bulk, and you walk home
+//     slower: timeForTrip(myData, target, item.stats.bulk) allows for that.
 // This robot heads home when time is nearly up, and late in the game only
 // sets off on trips it can finish. Allow a margin (here × 1.3 + 100):
 // robots in the way slow you down.
@@ -39,8 +40,9 @@ class Timekeeper extends Program {
         const atHome = here.isEqualTo(home);
         const loot = lootItems(myData);
 
-        // NEW: is there time to go to `target` and still get home?
-        const hasTime = (target) => timeForTrip(myData, target) * 1.3 + 100 < myData.gameTime;
+        // NEW: is there time to go to `target` (and pick up something of
+        // `extraBulk` there) and still get home?
+        const hasTime = (target, extraBulk = 0) => timeForTrip(myData, target, extraBulk) * 1.3 + 100 < myData.gameTime;
 
         // 1. Equip the starting gear.
         for (const name of ['Scanner', 'Armor', 'Blaster']) {
@@ -54,9 +56,9 @@ class Timekeeper extends Program {
         // 3. Bank.
         if (atHome && loot.length > 0) return new Drop(loot[0].name);
 
-        // 4. Pick up a valuable item here.
+        // 4. Pick up a valuable item here, NEW: if there is time to carry it home.
         const itemHere = myData.itemMap[here.x][here.y].find(i => i.stats.worth > 0 && canTake(myData, here.x, here.y, i));
-        if (!atHome && itemHere && me.items.length < me.stats.maxCarry) return new Take(itemHere.name);
+        if (!atHome && itemHere && hasTime(here, itemHere.stats.bulk) && me.items.length < me.stats.maxCarry) return new Take(itemHere.name);
 
         // 5. Scan every few turns.
         if (this.turns % 4 === 1) return new Scan();
@@ -66,7 +68,7 @@ class Timekeeper extends Program {
 
         // 7. The best item we know of, NEW: if there's time to fetch it.
         const best = bestItem(myData);
-        if (best && hasTime(best.pos)) return this.goTo(myData, best.pos, best.item.name);
+        if (best && hasTime(best.pos, best.item.stats.bulk)) return this.goTo(myData, best.pos, best.item.name);
 
         // 8. Explore.
         const edge = nearestTile(myData, (x, y) => isFrontier(myData, x, y));

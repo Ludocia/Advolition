@@ -608,13 +608,30 @@ class Game {
     plans: ({ target: Vector | null, note: string, key?: string, route?: Vector[] } | null)[] = [];
     speech: ({ text: string, time: number } | null)[] = [];
 
+    // Text a robot shows on the map: control and right-to-left override
+    // characters removed, and cut (on whole characters) to `max` with an ellipsis.
+    static cleanLabel(text: any, max: number = 40): string {
+        if (typeof text === 'number' || typeof text === 'boolean') text = String(text);
+        if (typeof text !== 'string') return '';
+        const chars = [...text.replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').trim()];
+        return chars.length > max ? chars.slice(0, max - 1).join('').trimEnd() + '…' : chars.join('');
+    }
+
+    planWarned = new Set<number>();
     notePlan(robotID: number, shown: any) {
         if(shown === undefined) return;
         if(!shown || typeof shown !== 'object') { this.plans[robotID] = null; return; }
         const t = shown.target;
         const ok = t && Number.isFinite(t.x) && Number.isFinite(t.y);
         const target = ok ? new Vector(Math.max(0, Math.min(this.world.size.x - 1, Math.round(t.x))), Math.max(0, Math.min(this.world.size.y - 1, Math.round(t.y)))) : null;
-        const note = typeof shown.note === 'string' ? shown.note.slice(0, 40) : '';
+        // Say once (in the robot's log) why a target isn't drawn where it was meant to be.
+        const problem = t === undefined || t === null ? '' : !ok ? 'show: the target should be a position {x, y}, so no route is drawn'
+            : (target!.x !== t.x || target!.y !== t.y) ? `show: (${t.x}, ${t.y}) is not a tile on the map; showing (${target!.x}, ${target!.y})` : '';
+        if (problem && !this.planWarned.has(robotID)) {
+            this.planWarned.add(robotID);
+            this.appendToLog(this.arena.robots[robotID], this.gameTime, problem);
+        }
+        const note = Game.cleanLabel(shown.note);
         this.plans[robotID] = (target || note) ? { target: target, note: note } : null;
     }
     marks: { pos: Vector, rgb: number[], bounty: number, time: number, drawn: number }[] = [];
@@ -1624,7 +1641,7 @@ class Game {
     }
 
     resolveSay(event: GameEvent) {
-        this.speech[event.robotID] = { text: String(event.action.message).slice(0, 60), time: this.gameTime };
+        this.speech[event.robotID] = { text: Game.cleanLabel(event.action.message, 60), time: this.gameTime };
         // Write to event log.
         this.appendToLog(this.arena.robots[event.robotID], this.gameTime, 'Says: ' + event.action.message);
         this.setActionResult(event.robotID, 'say');

@@ -17,7 +17,7 @@ The game has three screens: the home page, **the workshop** and **the arena**. *
 - **Review code:** read and edit the robot's code. When you load a card, its code opens for review automatically, so you can see what you're about to run. Press **Apply changes** to use your edits; any edits you haven't applied are applied when you start a battle.
 - **Save as card:** save the robot as a card image to share (see "Robot cards" below).
 - **Save script:** save the robot's code as a `.js` file.
-- **Test against:** pick a sample robot to play 10 one-on-one battles against it (on the same maps every time, so you can compare versions of your robot). The arena then shows the wins and average scores, and where your robot's points went: worth it dropped when destroyed, worth raided from its nest, games it ended away from home with unbanked loot, its most common failed actions and any program errors. A tip at the end points to the biggest leak and where to learn how to fix it.
+- **Test against:** pick a sample robot to play 10 one-on-one battles against it (on the same maps every time, so you can compare versions of your robot). The arena then shows the wins and average scores, and where your robot's points went: worth it dropped when destroyed, worth raided from its nest, games it ended away from home (losing its loot and its own worth), time it spent stuck in one spot away from home, its most common failed actions, and program errors per game with the first error message. A tip at the end points to the biggest leak and where to learn how to fix it. Stopping the battle, restarting it or leaving the arena ends the test, and the heading says how many battles it got through.
 - **Clear:** empty the slot.
 
 **Tutorial lessons** loads one of six tutorial robots into an empty slot, with its code open (see "Tutorial" below).
@@ -214,6 +214,9 @@ Starting positions are fair. Each nest is in the middle of its own quarter's hom
 ## What changed for robot programs
 Rule changes sometimes change the data your program gets. Robots saved as cards keep their old code, so check this list if a robot that used to work starts logging program errors.
 
+- **Timing helpers use the route you'll walk.** `timeForTrip`, and `walkingDistance` and `ticksToReach` with `allowUnknown`, now measure the known route when there is one, and only count on unseen tiles being open when there isn't (they used to always cut through unseen tiles, which could make the way home look half as long as it was). `timeForTrip(myData, target, extraBulk)` also allows for the bulk you'll pick up there. And `findPath(..., avoidRobots)` now only steers around robots seen in the last 200 ticks, not every robot your map last showed. Robots that use these helpers get home more reliably, but may set off on fewer late trips.
+- **`nestUnlockIn(myData)`** says how many ticks until the first item on your nest can be raided.
+- **`show` notes** are cut to 40 characters with an ellipsis, and control characters are removed. A target that isn't a position on the map is logged once in the robot's log.
 - **A scan with no Scanner equipped fails** with `no Scanner equipped` (it used to see only your own tile), and **an attack at your own tile fails** with `can't attack your own tile`. Like other failed actions, they take no time, and the program is called again on the next tick.
 - **`this.show(target, note)`** draws your robot's planned route and a note in the arena (see "Showing your robot's plan").
 - **Helpers.** Programs can now call built-in helpers for routes, exploring, choosing items, fighting and timing (see "Helpers"), and `myData.rules` gives the game's settings and schedule. A program that defines its own function or class with the same name as a helper (such as `Memory` or `canTake`) still works: its own version is used.
@@ -244,14 +247,14 @@ Six tutorial robots teach robot programming one idea at a time. Each is a comple
 
 | Lesson | What it adds | Mean score |
 |---|---|---|
-| [1. Explorer](Samples/tutorial/lesson1-explorer.js) | The game loop: `run`, `myData` and actions. Equip, scan, and walk to the edge of what you've seen. | 4 |
-| [2. Collector](Samples/tutorial/lesson2-collector.js) | Scoring: take items, carry them home, and drop them on your nest. | 133 |
-| [3. Patroller](Samples/tutorial/lesson3-patroller.js) | Memory: new items keep appearing, so keep revisiting the places you saw longest ago. | 353 |
-| [4. Timekeeper](Samples/tutorial/lesson4-timekeeper.js) | Time: be home with your loot when the game ends, and only start trips you can finish. | 388 |
-| [5. Survivor](Samples/tutorial/lesson5-survivor.js) | Danger: remember where you were shot from, fight back only when you'd win, and otherwise run home. | 400 |
-| [6. Strategist](Samples/tutorial/lesson6-strategist.js) | Locks: raid unlocked nests, re-lock your own pile, and race for hub prizes. | 505 |
+| [1. Explorer](Samples/tutorial/lesson1-explorer.js) | The game loop: `run`, `myData` and actions. Equip, scan, and walk to the edge of what you've seen. | 3 |
+| [2. Collector](Samples/tutorial/lesson2-collector.js) | Scoring: take items, carry them home, and drop them on your nest. | 212 |
+| [3. Patroller](Samples/tutorial/lesson3-patroller.js) | Memory: new items keep appearing, so keep revisiting the places you saw longest ago. | 267 |
+| [4. Timekeeper](Samples/tutorial/lesson4-timekeeper.js) | Time: be home with your loot when the game ends, and only start trips you can finish. | 315 |
+| [5. Survivor](Samples/tutorial/lesson5-survivor.js) | Danger: remember where you were shot from, fight back only when you'd win, and otherwise run home. | 425 |
+| [6. Strategist](Samples/tutorial/lesson6-strategist.js) | Locks: raid unlocked nests, re-lock your own pile, and race for hub prizes. | 463 |
 
-(Mean score over 32 games against Gatherer, Prospector and Bounty Hunter, every robot in every seat.) Lesson 6 is a good robot to make your own. The workshop's **New robot** template is about as strong as lesson 4 or 5, with steps in the same style.
+(Mean score over 32 games against Gatherer, Prospector and Bounty Hunter, every robot in every seat.) Lesson 6 is a good robot to make your own. The workshop's **New robot** template is about as strong as lesson 5, with steps in the same style.
 
 ## Programming your robot
 A program file must define a class that extends `Program`, give it a `run` method that takes the robot's scan data and returns an action, and end with an expression that creates an instance of the class.
@@ -325,7 +328,7 @@ Positions use the `Vector` class: `new Vector(x, y)`. `Move` and `Attack` target
 ### findPath
 `findPath(myData, target, allowUnknown, avoidRobots)` returns the quickest walking route from your robot to `target`, as a list of steps, using what your robot knows about the map. It returns an empty list if there's no known route.
 - Scanned walls are avoided. Unscanned tiles are avoided too, unless `allowUnknown` is `true`.
-- Other robots are only avoided if `avoidRobots` is `true`: then any tile where your map shows another robot (as of your latest scans) counts as blocked, except `target` itself. Without it, a route can lead straight through a robot standing still, such as one sitting on its nest, and your moves will bump into it.
+- Other robots are only avoided if `avoidRobots` is `true`: then any tile where you saw another robot in the last 200 ticks counts as blocked, except `target` itself (robots seen longer ago have probably moved on). Without it, a route can lead straight through a robot standing still, such as one sitting on its nest, and your moves will bump into it.
 - Walk the route one step at a time: `new Move(findPath(myData, target)[0])`. A good habit is to try `findPath(myData, target, false, true)` first and fall back to `findPath(myData, target)` if it finds no route.
 
 ## Helpers
@@ -336,9 +339,9 @@ In the examples, `me` is `myData.robots[myData.myID]` and `home` is `new Vector(
 ### Getting around
 | Helper | Returns |
 |---|---|
-| `walkingDistance(myData, target, allowUnknown?)` | Steps to `target` by the quickest known route (a diagonal step counts 1.41), or `Infinity`. |
+| `walkingDistance(myData, target, allowUnknown?)` | Steps to `target` by the quickest known route (a diagonal step counts 1.41), or `Infinity`. With `allowUnknown`, if there's no known route, it counts on the tiles you haven't seen being open. |
 | `ticksToReach(myData, target, allowUnknown?)` | About how many ticks the walk takes at your current bulk: steps × (bulk + 1). |
-| `timeForTrip(myData, target)` | About how many ticks a trip to `target` and then back home takes. Late in the game, only set off if `timeForTrip(myData, target) * 1.3 + 100 < myData.gameTime`, or the robot may not get home in time. |
+| `timeForTrip(myData, target, extraBulk = 0)` | About how many ticks a trip to `target` and then back home takes, by the known route if there is one. `extraBulk` adds the bulk of what you'll pick up there (`item.stats.bulk`) to the way back, since carrying more slows you down. Late in the game, only set off if `timeForTrip(myData, target, item.stats.bulk) * 1.3 + 100 < myData.gameTime`, or the robot may not get home in time. |
 | `distanceMap(myData, from, allowUnknown?)` | Walking distances from `from` to every tile, as `distances[x][y]` (`Infinity` where there's no known route). Use it instead of calling `walkingDistance` for many tiles. |
 | `nearestTile(myData, test, allowUnknown?)` | The closest tile, by walking distance, for which `test(x, y)` is true, or `null`. |
 | `canWalk(myData, x, y)` | `true` if you've scanned the tile and can walk on it. |
@@ -365,6 +368,7 @@ const target = edge || patrolTarget(myData);
 | `carriedWorth(myData)` | Their total worth. |
 | `nestOwner(myData, x, y)` | The ID of the robot whose nest is there (once you've scanned that robot), or -1. |
 | `expiringItems(myData, withinTicks = 250, minWorth = 10)` | Items on your own nest whose lock runs out within `withinTicks` (or has already run out), most valuable first, as `{ item, index }`. See "Defending your nest" below. |
+| `nestUnlockIn(myData, minWorth = 10)` | Ticks until the first item (worth at least `minWorth`) on your nest unlocks and can be raided: 0 if one already has, `Infinity` if none would. |
 
 ```javascript
 const best = bestItem(myData, { minWorth: 10, memory: this.memory });
@@ -377,6 +381,10 @@ if (atHome && me.items.length < me.stats.maxCarry) {
     const e = expiringItems(myData)[0];
     if (e) return new Take(e.item.name, e.index);   // drop it again on your next turn
 }
+```
+You can only re-lock while you're home, so a robot that's away a lot still gets raided. `nestUnlockIn(myData)` says when the first lock runs out; come home before then if the pile is worth guarding:
+```javascript
+if (!atHome && nestUnlockIn(myData) < ticksToReach(myData, home) + 50) { /* head home to re-lock the pile */ }
 ```
 
 ### Other robots and fighting
@@ -415,7 +423,7 @@ If you call a helper with the wrong kind of argument, it throws an error that sa
 `myData.rules` holds the game's settings and schedule: `duration`, `freshBankLock`, `respawnDelay`, `respawnProtection`, `bountyShare`, `maxShieldBlock`, `nestRepairInterval`, `newItemTimes` and `hubPrizeTimes` (each a list of `gameTime` values, which count down), and `hub` (`{x, y}` or `null`).
 
 ### Showing your robot's plan
-`this.show(target, note)`, called inside your program's `run`, tells the arena what your robot is up to. With **Show plans** ticked, the arena draws the route from your robot to `target` (as far as your robot knows the way) and `note` above it, such as `this.show(best.pos, 'Ruby')` or `this.show(home, 'home')`. The plan stays until you call `show` again; `this.show(null)` clears it. It only changes what spectators see, not how the game plays. The template and the tutorial lessons call it in their `goTo` method.
+`this.show(target, note)`, called inside your program's `run`, tells the arena what your robot is up to. With **Show plans** ticked, the arena draws the route from your robot to `target` (as far as your robot knows the way) and `note` above it, such as `this.show(best.pos, 'Ruby')` or `this.show(home, 'home')`. The plan stays until you call `show` again; `this.show(null)` clears it. Notes longer than 40 characters are cut short with an ellipsis. If `target` isn't a position on the map, the robot's log says so (once). It only changes what spectators see, not how the game plays. The template and the tutorial lessons call it in their `goTo` method.
 
 ## Debugging your robot
 - **The on-screen log** shows each robot's last 10 events. The same event repeated in a row is shown once with a count, such as `Scans the area ×12`.
