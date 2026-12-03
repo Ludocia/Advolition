@@ -61,7 +61,7 @@ class Strategist extends Program {
         }
 
         // 3. Time to go home?
-        if (!atHome && myData.gameTime < ticksToReach(myData, home, true) * 1.5 + 100) return this.goTo(myData, home);
+        if (!atHome && myData.gameTime < ticksToReach(myData, home, true) * 1.5 + 100) return this.goTo(myData, home, 'home');
 
         // 4. Bank.
         if (atHome && loot.length > 0) return new Drop(loot[0].name);
@@ -83,32 +83,33 @@ class Strategist extends Program {
 
         // 8. Go home when fleeing, hurt or loaded.
         if (fleeing || me.stats.armor < 30 || carriedWorth(myData) >= 60 || me.items.length >= me.stats.maxCarry) {
-            return atHome ? new Scan() : this.goTo(myData, home);
+            return atHome ? new Scan() : this.goTo(myData, home, 'home');
         }
 
         // 9. NEW (race): be on the hub when a prize appears.
         const hub = hubCenter(myData);
         const due = ticksUntilHubPrize(myData);
         if (hub && due >= 0 && hasTime(hub) && due < ticksToReach(myData, hub) + 60) {
-            return here.isEqualTo(hub) ? new Scan() : this.goTo(myData, hub);
+            return here.isEqualTo(hub) ? new Scan() : this.goTo(myData, hub, 'prize');
         }
 
         // 10. The best item, NEW (raid): unlocked items on other nests count too.
         const best = bestItem(myData, { raid: true, memory: this.memory, avoid: (x, y) => this.memory.isDangerous(myData, x, y) });
-        if (best && hasTime(best.pos)) return this.goTo(myData, best.pos);
+        if (best && hasTime(best.pos)) return this.goTo(myData, best.pos, best.item.name);
 
         // 11. Explore.
         const edge = nearestTile(myData, (x, y) => isFrontier(myData, x, y));
         if (edge && edge.isEqualTo(here)) return new Scan();
-        if (edge && hasTime(edge)) return this.goTo(myData, edge);
+        if (edge && hasTime(edge)) return this.goTo(myData, edge, 'explore');
 
         // 12. Patrol.
         const patrol = patrolTarget(myData);
-        if (patrol && hasTime(patrol)) return this.goTo(myData, patrol);
-        return atHome ? new Scan() : this.goTo(myData, home);
+        if (patrol && hasTime(patrol)) return this.goTo(myData, patrol, 'patrol');
+        return atHome ? new Scan() : this.goTo(myData, home, 'home');
     }
 
-    goTo(myData, target) {
+    goTo(myData, target, note) {
+        this.show(target, note);   // draws the route and note in the arena (Show plans)
         let route = findPath(myData, target, false, true);
         if (route.length === 0) route = findPath(myData, target);
         if (route.length === 0) route = findPath(myData, target, true);

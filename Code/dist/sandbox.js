@@ -16,7 +16,8 @@ class LocalBot {
     }
     async decide(myData) {
         try {
-            return { action: this.program.run(structuredClone(myData)) };
+            const action = this.program.run(structuredClone(myData));
+            return { action: action, shown: this.program.shown };
         }
         catch (error) {
             return { error: error instanceof Error ? error.message : String(error) };
@@ -43,7 +44,7 @@ class SandboxedBot {
                 const reply = this.pending.get(message.id);
                 if (reply) {
                     this.pending.delete(message.id);
-                    reply(message.error !== undefined ? { error: message.error } : { action: message.action });
+                    reply(message.error !== undefined ? { error: message.error } : { action: message.action, shown: message.shown });
                 }
             }
         };
@@ -244,7 +245,9 @@ self.onmessage = (event) => {
     } else if (message.type === 'run') {
         try {
             const action = program.run(message.myData);
-            self.postMessage({ type: 'decision', id: message.id, action: action });
+            let shown = null;
+            try { shown = program.shown ? JSON.parse(JSON.stringify(program.shown)) : null; } catch (e) {}
+            self.postMessage({ type: 'decision', id: message.id, action: action, shown: shown });
         } catch (e) {
             self.postMessage({ type: 'decision', id: message.id, error: describeError(e) });
         }

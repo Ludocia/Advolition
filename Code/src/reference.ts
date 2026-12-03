@@ -126,6 +126,11 @@ namespace Reference {
           example: 'const last = me.lastAction;\nif (last && last.status === \'failed\') console.log(myData.gameTime, last.command, last.reason);',
           keys: 'stuck debug error bug fail failed loop why not working log' },
 
+        { group: 'Debugging', name: 'show', use: 'this.show(target, note)',
+          about: 'Shows your plan in the arena (with Show plans ticked): the route to target as a dotted line and note above your robot. It stays until you call show again; this.show(null) clears it. It doesn\'t change how the game plays.',
+          example: 'this.show(best.pos, best.item.name);\nreturn new Move(findPath(myData, best.pos)[0]);',
+          keys: 'show plan draw route target note display see thinking debug' },
+
         // myData
         { group: 'myData', name: 'me', use: 'myData.robots[myData.myID]', about: 'Your own robot: pos, nest, stats, items, lastAction (how your last action went) and lastHit (who last shot you).', example: 'const me = myData.robots[myData.myID];\nconst home = new Vector(me.nest.x, me.nest.y);' },
         { group: 'myData', name: 'gameTime', use: 'myData.gameTime', about: 'Ticks left in the game. It counts down to 0.', example: 'if (myData.gameTime < 500) { /* nearly over */ }' },

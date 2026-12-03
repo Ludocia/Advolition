@@ -112,6 +112,7 @@ class Game {
                 }
             }
             let results = await Promise.all(decisions);
+            deciding.forEach((i, k) => this.notePlan(i, results[k].shown));
 
             for(var k = 0; k < deciding.length; k++) {
                 var i = deciding[k];
@@ -599,6 +600,23 @@ class Game {
     static shotLife = 60;
     static flashLife = 120;
     static markLife = 800;
+
+    // What each robot's program last chose to show (see Program.show), and
+    // what it last said, for the spectator view.
+    static showPlans = true;
+    static speechLife = 300;
+    plans: ({ target: Vector | null, note: string, key?: string, route?: Vector[] } | null)[] = [];
+    speech: ({ text: string, time: number } | null)[] = [];
+
+    notePlan(robotID: number, shown: any) {
+        if(shown === undefined) return;
+        if(!shown || typeof shown !== 'object') { this.plans[robotID] = null; return; }
+        const t = shown.target;
+        const ok = t && Number.isFinite(t.x) && Number.isFinite(t.y);
+        const target = ok ? new Vector(Math.max(0, Math.min(this.world.size.x - 1, Math.round(t.x))), Math.max(0, Math.min(this.world.size.y - 1, Math.round(t.y)))) : null;
+        const note = typeof shown.note === 'string' ? shown.note.slice(0, 40) : '';
+        this.plans[robotID] = (target || note) ? { target: target, note: note } : null;
+    }
     marks: { pos: Vector, rgb: number[], bounty: number, time: number, drawn: number }[] = [];
 
     // Whether a shot or flash should still be on the map. It is shown for its
@@ -680,10 +698,43 @@ class Game {
                                 left + (shot.to.x + 0.5) * tile, top + (shot.to.y + 0.5) * tile, shot.rgb, shotAlpha(shot), 2);
         });
 
+        // Plans (Program.show): each robot's route to its target, as far as it
+        // knows the way, as a dotted line in its colour, and a ring at the target.
+        if(Game.showPlans) robots.forEach((robot, i) => {
+            const plan = this.plans[i];
+            if(!robot.isAlive || !plan || !plan.target) return;
+            const rgb = this.colourOf(i);
+            // (The route is worked out again only when the robot or its target moves.)
+            const key = `${robot.pos.x},${robot.pos.y}>${plan.target.x},${plan.target.y}`;
+            if(plan.key !== key) { plan.key = key; plan.route = findPath(this.scanData[i], plan.target, true); }
+            const route = plan.route || [];
+            let x = left + (robot.pos.x + 0.5) * tile, y = top + (robot.pos.y + 0.5) * tile;
+            for(const step of route) {
+                const nx = left + (step.x + 0.5) * tile, ny = top + (step.y + 0.5) * tile;
+                this.paper.drawDotted(x, y, nx, ny, rgb, 0.75);
+                x = nx; y = ny;
+            }
+            this.paper.drawRing(left + (plan.target.x + 0.5) * tile, top + (plan.target.y + 0.5) * tile, tile * 0.45, rgb, 0.8);
+        });
+
         // Robots, as numbered dots.
         robots.forEach((robot, i) => {
             if(robot.isAlive) this.paper.drawRobotDot(left + (robot.pos.x + 0.5) * tile, top + (robot.pos.y + 0.5) * tile, tile * 0.5, this.colourOf(i), `${i + 1}`);
         });
+        // Above each robot: its plan's note (Program.show), and for a while
+        // after it says something, what it said.
+        if(Game.showPlans) robots.forEach((robot, i) => {
+            if(!robot.isAlive) return;
+            const cx = left + (robot.pos.x + 0.5) * tile, cy = top + robot.pos.y * tile;
+            const said = this.speech[i] && this.speech[i]!.time - this.gameTime < Game.speechLife ? this.speech[i]!.text : '';
+            const note = this.plans[i] ? this.plans[i]!.note : '';
+            let lineY = cy - 3;
+            for(const text of [note, said ? `“${said}”` : ''].filter(t => t)) {
+                this.paper.drawLabel(cx, lineY, text, this.colourOf(i));
+                lineY -= 14;
+            }
+        });
+
         // Where each shot landed: a ring in the shooter's colour, larger for a hit.
         this.shots.forEach(shot => {
             this.paper.drawRing(left + (shot.to.x + 0.5) * tile, top + (shot.to.y + 0.5) * tile,
@@ -1573,6 +1624,7 @@ class Game {
     }
 
     resolveSay(event: GameEvent) {
+        this.speech[event.robotID] = { text: String(event.action.message).slice(0, 60), time: this.gameTime };
         // Write to event log.
         this.appendToLog(this.arena.robots[event.robotID], this.gameTime, 'Says: ' + event.action.message);
         this.setActionResult(event.robotID, 'say');

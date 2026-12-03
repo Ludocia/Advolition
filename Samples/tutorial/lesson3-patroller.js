@@ -58,26 +58,27 @@ class Patroller extends Program {
         if (this.turns % 4 === 1) return new Scan();
 
         // 5. Go home with enough loot.
-        if (carriedWorth(myData) >= 60 || me.items.length >= me.stats.maxCarry) return this.goTo(myData, home);
+        if (carriedWorth(myData) >= 60 || me.items.length >= me.stats.maxCarry) return this.goTo(myData, home, 'home');
 
         // 6. The best item we know of.
         const best = bestItem(myData);
-        if (best) return this.goTo(myData, best.pos);
+        if (best) return this.goTo(myData, best.pos, best.item.name);
 
         // 7. Explore. NEW: standing on the edge? Scan to see past it.
         const edge = nearestTile(myData, (x, y) => isFrontier(myData, x, y));
         if (edge && edge.isEqualTo(here)) return new Scan();
-        if (edge) return this.goTo(myData, edge);
+        if (edge) return this.goTo(myData, edge, 'explore');
 
         // 8. NEW: patrol. Everything's explored, so revisit stale places.
         const patrol = patrolTarget(myData);
-        if (patrol) return this.goTo(myData, patrol);
+        if (patrol) return this.goTo(myData, patrol, 'patrol');
         return new Scan();
     }
 
     // NEW: walk around other robots if we can, otherwise straight through,
     // otherwise through tiles we haven't scanned yet.
-    goTo(myData, target) {
+    goTo(myData, target, note) {
+        this.show(target, note);   // draws the route and note in the arena (Show plans)
         let route = findPath(myData, target, false, true);
         if (route.length === 0) route = findPath(myData, target);
         if (route.length === 0) route = findPath(myData, target, true);

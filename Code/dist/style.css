@@ -234,3 +234,6 @@ select { font: inherit; background: var(--panel-2); color: var(--text); border: 
 .reference-names { margin-bottom: 6px; color: var(--muted); }
 .reference-copy { position: absolute; top: 8px; right: 8px; padding: 2px 10px; font-size: 12px; }
 @media (min-width: 1200px) { body.reference-open #screen-workshop { margin-right: 440px; } }
+.bench h4 { margin: 16px 0 6px; font-size: 15px; }
+.bench table.leaks td.hint { white-space: normal; color: var(--muted); font-size: 13px; }
+.slot-test { max-width: 100%; }

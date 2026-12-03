@@ -171,6 +171,7 @@
           </select>
         </label>
         <button id="skip" onclick="skipToEvent()" title="Play on to the next kill, raid or big bank">Skip to next event</button>
+        <label title="Draw each robot's planned route and notes (from this.show in its program), and what it says"><input type="checkbox" id="show-plans" checked onchange="Game.showPlans = this.checked"> Show plans</label>
         <button id="logs" onclick="downloadLogs()">Download logs</button>
         <span class="bench-controls" title="Play several battles without animation and compare the robots">
           <button id="bench-run" onclick="runBenchFromControls()">Run</button>

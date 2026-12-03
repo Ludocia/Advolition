@@ -63,7 +63,7 @@ class MyRobot extends Program {
         // so allow for the walk (with some to spare). From here on, we only
         // go somewhere if there's time to get there and back (hasTime).
         const hasTime = (target) => timeForTrip(myData, target) * 1.3 + 100 < myData.gameTime;
-        if (!atHome && myData.gameTime < ticksToReach(myData, home, true) * 1.5 + 100) return this.goTo(myData, home);
+        if (!atHome && myData.gameTime < ticksToReach(myData, home, true) * 1.5 + 100) return this.goTo(myData, home, 'home');
 
         // Step 4. Bank: at home, drop everything we're carrying.
         if (atHome && loot.length > 0) return new Drop(loot[0].name);
@@ -78,33 +78,34 @@ class MyRobot extends Program {
 
         // Step 7. Go home when hurt, fleeing, or carrying enough.
         if (fleeing || me.stats.armor < 30 || carriedWorth(myData) >= 60 || me.items.length >= me.stats.maxCarry) {
-            return atHome ? new Scan() : this.goTo(myData, home);
+            return atHome ? new Scan() : this.goTo(myData, home, 'home');
         }
 
         // Step 8. Collect: the best item we know of (worth per step), keeping
         // away from where we were recently shot from, and from tiles where a
         // Take just failed.
         const best = bestItem(myData, { memory: this.memory, avoid: (x, y) => this.memory.isDangerous(myData, x, y) });
-        if (best && hasTime(best.pos)) return this.goTo(myData, best.pos);
+        if (best && hasTime(best.pos)) return this.goTo(myData, best.pos, best.item.name);
 
         // Step 9. Explore: the nearest edge of the map we've seen. Standing on
         // it? Scan to see what's beyond.
         const edge = nearestTile(myData, (x, y) => isFrontier(myData, x, y));
         if (edge && edge.isEqualTo(here)) return new Scan();
-        if (edge && hasTime(edge)) return this.goTo(myData, edge);
+        if (edge && hasTime(edge)) return this.goTo(myData, edge, 'explore');
 
         // Step 10. Patrol: new items keep appearing, so go and look at the
         // places we haven't seen for longest.
         const patrol = patrolTarget(myData);
-        if (patrol && hasTime(patrol)) return this.goTo(myData, patrol);
+        if (patrol && hasTime(patrol)) return this.goTo(myData, patrol, 'patrol');
 
         // Nothing worth the trip: wait at home.
-        return atHome ? new Scan() : this.goTo(myData, home);
+        return atHome ? new Scan() : this.goTo(myData, home, 'home');
     }
 
     // One step toward the target: around other robots if we can, otherwise
     // straight through, otherwise through tiles we haven't scanned.
-    goTo(myData, target) {
+    goTo(myData, target, note) {
+        this.show(target, note);   // draws the route and note in the arena (Show plans)
         let route = findPath(myData, target, false, true);
         if (route.length === 0) route = findPath(myData, target);
         if (route.length === 0) route = findPath(myData, target, true);
@@ -212,7 +213,14 @@ new MyRobot();
         const saveCard = el('button', '', 'Save as card');
         const saveScript = el('button', '', 'Save script');
         const clear = el('button', 'danger', 'Clear');
-        actions.append(fileLabel, newButton, reviewButton, saveCard, saveScript, clear);
+        // Test against one sample robot (see runMatchup in main.ts).
+        const test = el('select', 'slot-test');
+        test.setAttribute('aria-label', `Test the robot in slot ${i + 1} against a sample robot`);
+        test.title = `${MATCHUP_LABEL}: plays 10 one-on-one battles and shows where your robot's points went.`;
+        test.append(new Option(`${MATCHUP_LABEL}…`, ''));
+        for (const [file, label] of OPPONENTS)
+            test.append(new Option(label, file));
+        actions.append(fileLabel, newButton, reviewButton, saveCard, saveScript, test, clear);
         side.append(status, actions);
         body.append(cardBox, side);
         const review = el('div', 'slot-review');
@@ -254,6 +262,15 @@ new MyRobot();
         apply.onclick = () => applyEdits(i);
         // Saving
         saveCard.onclick = () => saveAsCard(i);
+        test.onchange = () => {
+            const file = test.value;
+            test.value = '';
+            if (!file || !slots[i].code)
+                return;
+            applyEdits(i);
+            const code = slots[i].code;
+            runMatchup(Cards.describe(code).name, code, file);
+        };
         saveScript.onclick = () => {
             const code = slots[i].code;
             if (!code)
@@ -262,7 +279,7 @@ new MyRobot();
         };
         clear.onclick = () => { if (confirm('Remove this robot from the workshop?'))
             clearSlot(i); };
-        return { root, name, source, status, card, placeholder, review, editor, reviewButton, saveCard, saveScript, clear, shown: '' };
+        return { root, name, source, status, card, placeholder, review, editor, reviewButton, saveCard, saveScript, clear, test, shown: '' };
     }
     function applyEdits(i) {
         const code = views[i].editor.value;
@@ -315,6 +332,7 @@ new MyRobot();
         const noCard = !!v.card.parentElement.hidden;
         v.saveCard.disabled = noCard || !!broken[i];
         v.saveCard.title = broken[i] ? "This robot can't battle yet, so it can't be saved as a card." : '';
+        v.test.disabled = !!broken[i];
     }
     /**
      * Applies any code edits that haven't been applied yet, so a battle never
@@ -359,7 +377,7 @@ new MyRobot();
         const v = views[i], slot = slots[i];
         const filled = !!slot.code;
         v.root.classList.toggle('empty', !filled);
-        v.reviewButton.disabled = v.saveCard.disabled = v.saveScript.disabled = v.clear.disabled = !filled;
+        v.reviewButton.disabled = v.saveCard.disabled = v.saveScript.disabled = v.clear.disabled = v.test.disabled = !filled;
         if (!slot.code) {
             v.name.textContent = 'Empty slot';
             v.source.textContent = '';
@@ -456,6 +474,12 @@ new MyRobot();
         }
     }
     /** Loads the sample robots into empty slots (needs the game to be served from a website). */
+    const MATCHUP_LABEL = 'Test against';
+    const OPPONENTS = [
+        ['gatherer.js', 'Gatherer (collector)'], ['sentinel.js', 'Sentinel (guard)'], ['prospector.js', 'Prospector (treasure hunter)'],
+        ['pirate.js', 'Pirate (raider)'], ['bounty-hunter.js', 'Bounty Hunter (fighter)'], ['bulwark.js', 'Bulwark (defender)'],
+        ['sprinter.js', 'Sprinter (speedster)'],
+    ];
     Workshop.LESSONS = [
         { file: 'lesson1-explorer.js', title: '1. Explorer: scan and explore' },
         { file: 'lesson2-collector.js', title: '2. Collector: take items, bank them' },
