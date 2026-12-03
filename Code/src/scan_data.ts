@@ -1,4 +1,20 @@
+// Game rules and schedule a program may want (see "Helpers" in the README).
+// Times are gameTime values (counting down), like everything in ScanData.
+type GameRules = {
+    duration: number,
+    freshBankLock: number,
+    respawnDelay: number,
+    respawnProtection: number,
+    bountyShare: number,
+    maxShieldBlock: number,
+    nestRepairInterval: number,
+    newItemTimes: number[],     // when new items appear, latest first (largest gameTime first)
+    hub: { x: number, y: number } | null,
+    hubPrizeTimes: number[],
+};
+
 class ScanData {
+    rules: GameRules | null = null;
     mapSize: Vector;
     myID: number;
     gameTime = 0;

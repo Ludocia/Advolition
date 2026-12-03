@@ -45,6 +45,7 @@ class Game {
         let robotID = this.programs.length - 1;
         this.arena.robots.push(new RobotData(this.world, robotID, name, isDisplayed));
         this.scanData.push(new ScanData(this.world, this.arena.robots[robotID]));
+        this.scanData[robotID].rules = this.gameRules();
         // Choose nests for all robots so far (they start on their nests).
         this.arena.placeNests();
         // Equip items
@@ -788,6 +789,25 @@ class Game {
             this.arena.spawnNewItems(elapsed / this.duration);
         }
     }
+    // The rules and schedule given to programs in myData.rules. The times
+    // mirror spawnItems and spawnHubPrizes.
+    gameRules() {
+        const w = this.world, newItemTimes = [], hubPrizeTimes = [];
+        const interval = w.itemSpawnInterval, sets = this.arena.quarters.length == 4 && w.quarterSpawnSets;
+        for (let elapsed = 1; elapsed < this.duration; elapsed++) {
+            if (interval > 0 && (sets ? elapsed % (4 * interval) == 2 * interval : elapsed % interval == 0))
+                newItemTimes.push(this.duration - elapsed);
+            if (this.arena.hubCenter && w.hubPrizeStart > 0 && w.hubPrizeInterval > 0 && elapsed >= w.hubPrizeStart && (elapsed - w.hubPrizeStart) % w.hubPrizeInterval == 0)
+                hubPrizeTimes.push(this.duration - elapsed);
+        }
+        const hub = this.arena.hubCenter;
+        return {
+            duration: this.duration, freshBankLock: w.freshBankLock, respawnDelay: w.respawnDelay,
+            respawnProtection: w.respawnProtection, bountyShare: w.bountyShare, maxShieldBlock: w.maxShieldBlock,
+            nestRepairInterval: w.nestRepairInterval, newItemTimes: newItemTimes,
+            hub: hub ? { x: hub.x, y: hub.y } : null, hubPrizeTimes: hubPrizeTimes,
+        };
+    }
     // Hub prizes (see WorldData.hubPrizeStart), announced in the feed.
     spawnHubPrizes() {
         const start = this.world.hubPrizeStart, every = this.world.hubPrizeInterval;
@@ -901,6 +921,12 @@ class Game {
         this.programs.forEach(program => program.stop());
     }
     requestAttack(robotID, action) {
+        // Shooting at the tile you're on can't hit anything.
+        const pos = this.arena.robots[robotID].pos;
+        if (Math.round(action.target.x) == pos.x && Math.round(action.target.y) == pos.y) {
+            this.setActionResult(robotID, 'attack', "can't attack your own tile");
+            return;
+        }
         let delay = this.arena.robots[robotID].stats.getActionTime();
         this.events.push(new GameEvent(robotID, action, this.gameTime - delay));
     }
@@ -1335,8 +1361,12 @@ class Game {
         this.equipItems(this.arena.robots[event.robotID]);
     }
     requestScan(robotID, call) {
-        // Set scan range and delay.
+        // Set scan range and delay. Without a Scanner there's nothing to see.
         call.range = this.arena.robots[robotID].stats.scanRange;
+        if (call.range <= 0) {
+            this.setActionResult(robotID, 'scan', 'no Scanner equipped');
+            return;
+        }
         let delay = this.arena.robots[robotID].stats.getActionTime();
         // Add action to event queue.
         this.events.push(new GameEvent(robotID, call, this.gameTime - delay));

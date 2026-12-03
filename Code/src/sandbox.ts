@@ -184,11 +184,25 @@ class SandboxedBot implements Bot {
      * use, plus a small message handler that loads the program and calls run().
      */
     static workerSource(): string {
-        const api = [Vector, Action, Attack, Move, Take, Drop, Equip, Unequip, Scan, Say, Program, findPath]
+        const api = [Vector, Action, Attack, Move, Take, Drop, Equip, Unequip, Scan, Say, Program]
             .map((apiClass) => apiClass.toString())
             .join('\n\n');
 
+        // The helpers are made inside a function, so they call each other
+        // directly, and then set as properties of the global object. A
+        // program can therefore declare its own function or class with a
+        // helper's name (its own version is used) without breaking the others.
+        const helpers = [checkArg, findPath, timeForTrip, expiringItems, canWalk, distanceMap, walkingDistance, ticksToReach, nearestTile, isFrontier,
+            isStale, patrolTarget, nestOwner, canTake, lootItems, carriedWorth, findItems, bestItem, otherRobots,
+            isOnOwnNest, canHit, hitDamage, duel, ticksUntilNewItems, hubCenter, ticksUntilHubPrize, Memory];
+        const helperSource = `(function () {
+${helpers.map((h) => h.toString()).join('\n\n')}
+${helpers.map((h) => `self.${h.name} = ${h.name};`).join('\n')}
+})();`;
+
         return `${api}
+
+${helperSource}
 
 // Cut the program off from everything but its own messages with the game:
 // no channels shared with other robots' workers (BroadcastChannel, storage,
