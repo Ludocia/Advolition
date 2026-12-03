@@ -13,11 +13,13 @@ The game has three screens: the home page, **the workshop** and **the arena**. *
 
 **The workshop** is where you get your robots ready. It has four slots, one per robot. In each slot you can:
 - **Load card or script:** load a robot from a card image (PNG or JPEG) or from a `.js` file. You can also drag a file onto the slot.
-- **New robot:** start a robot from a short template.
+- **New robot:** start a robot from a template. It already plays a sound game, in numbered steps (gear up, fight or run, bank, collect, explore, patrol), so you can improve it one step at a time.
 - **Review code:** read and edit the robot's code. When you load a card, its code opens for review automatically, so you can see what you're about to run. Press **Apply changes** to use your edits; any edits you haven't applied are applied when you start a battle.
 - **Save as card:** save the robot as a card image to share (see "Robot cards" below).
 - **Save script:** save the robot's code as a `.js` file.
 - **Clear:** empty the slot.
+
+**Helpers** opens a searchable list of the built-in functions your robot can use (see "Helpers" below), the actions and the main `myData` fields, each with an example you can copy into your code.
 
 **Add sample robots** fills empty slots with sample robots, in the order of the sample list below (this works on the live site). All the sample robots are also on the home page, as cards to download. The workshop remembers your robots in this browser, so they're still there next time.
 
@@ -208,6 +210,7 @@ Starting positions are fair. Each nest is in the middle of its own quarter's hom
 ## What changed for robot programs
 Rule changes sometimes change the data your program gets. Robots saved as cards keep their old code, so check this list if a robot that used to work starts logging program errors.
 
+- **Helpers.** Programs can now call built-in helpers for routes, exploring, choosing items, fighting and timing (see "Helpers"), and `myData.rules` gives the game's settings and schedule. A program that defines its own function or class with the same name as a helper (such as `Memory` or `canTake`) still works: its own version is used.
 - **Hub prizes.** Every 500 ticks from tick 5,000 to 9,500, a treasure (one of the three most valuable kinds, but worth only about 25 to 40, a little more the later it appears) is put on the middle tile of the hub, (12, 12). It's an ordinary item: scan the hub to see it and `Take` it there.
 - **Items lost on death are logged as lost.** A destroyed robot's log now says `Loses its <item> (destroyed)` for each item it had, instead of `drops its`, and a voluntary drop is logged as `Drops its <item>`.
 - **Longer lock.** Freshly banked items are now locked for 1,200 ticks (it was 600).
@@ -265,7 +268,7 @@ If a program throws an error, that robot does nothing for that turn and the erro
 
 ### The sandbox
 Each program runs in its own sandbox (a Web Worker), separate from the game and from the other robots' programs.
-- A program can use `Program`, `Vector` and the action classes below. It can't see the game, the page, or other programs. The only information it gets is the `myData` passed to `run`.
+- A program can use `Program`, `Vector`, the action classes below, `findPath` and the other helpers (see "Helpers"). It can't see the game, the page, or other programs. The only information it gets is the `myData` passed to `run`.
 - Programs can't talk to each other or reach the network: browser features such as `fetch`, `BroadcastChannel`, `indexedDB` and `Worker` are removed from the sandbox.
 - If a program throws an error, its robot does nothing that turn and the error goes in its log.
 - `console.log` output appears in the browser's developer console.
@@ -305,6 +308,79 @@ Positions use the `Vector` class: `new Vector(x, y)`. `Move` and `Attack` target
 - Other robots are only avoided if `avoidRobots` is `true`: then any tile where your map shows another robot (as of your latest scans) counts as blocked, except `target` itself. Without it, a route can lead straight through a robot standing still, such as one sitting on its nest, and your moves will bump into it.
 - Walk the route one step at a time: `new Move(findPath(myData, target)[0])`. A good habit is to try `findPath(myData, target, false, true)` first and fall back to `findPath(myData, target)` if it finds no route.
 
+## Helpers
+Besides `findPath`, every program can call these built-in helpers. They only use what your robot knows (`myData`), so they never reveal anything it hasn't seen, and they take no game time. The **Helpers** button in the workshop lists them with examples to copy. The template uses most of them.
+
+In the examples, `me` is `myData.robots[myData.myID]` and `home` is `new Vector(me.nest.x, me.nest.y)`.
+
+### Getting around
+| Helper | Returns |
+|---|---|
+| `walkingDistance(myData, target, allowUnknown?)` | Steps to `target` by the quickest known route (a diagonal step counts 1.41), or `Infinity`. |
+| `ticksToReach(myData, target, allowUnknown?)` | About how many ticks the walk takes at your current bulk: steps × (bulk + 1). |
+| `distanceMap(myData, from, allowUnknown?)` | Walking distances from `from` to every tile, as `distances[x][y]` (`Infinity` where there's no known route). Use it instead of calling `walkingDistance` for many tiles. |
+| `nearestTile(myData, test, allowUnknown?)` | The closest tile, by walking distance, for which `test(x, y)` is true, or `null`. |
+| `canWalk(myData, x, y)` | `true` if you've scanned the tile and can walk on it. |
+
+### Exploring
+| Helper | Returns |
+|---|---|
+| `isFrontier(myData, x, y)` | `true` for a walkable tile next to one you've never scanned: a place to explore from. |
+| `isStale(myData, x, y, age = 1000)` | `true` for a walkable tile you last scanned more than `age` ticks ago. |
+| `patrolTarget(myData, age = 1000)` | Where to look next once everything is explored: the nearest stale tile, or else the tile you saw longest ago. New items keep appearing, so a robot that stops looking misses them. |
+
+```javascript
+const edge = nearestTile(myData, (x, y) => isFrontier(myData, x, y));
+const target = edge || patrolTarget(myData);
+```
+
+### Items
+| Helper | Returns |
+|---|---|
+| `findItems(myData, options?)` | Every item you know of and could go and take, best first, as `{ pos, item, steps, value }` where `value` is worth per step. Items on your own nest, locked items and items you can't reach are left out. Options: `minWorth` (default 1), `raid` (default `false`; `true` includes unlocked items on other robots' nests), `maxSteps`, and `avoid`, a function `(x, y)` that returns `true` for tiles to stay away from. |
+| `bestItem(myData, options?)` | The first entry of `findItems`, or `null`. |
+| `canTake(myData, x, y, item)` | `true` unless the lock rules stop you taking `item` from that tile, as far as you know: it was put down on another robot's nest less than 1,200 ticks ago, or that robot is destroyed. |
+| `lootItems(myData)` | The items you carry but haven't equipped. |
+| `carriedWorth(myData)` | Their total worth. |
+| `nestOwner(myData, x, y)` | The ID of the robot whose nest is there (once you've scanned that robot), or -1. |
+
+```javascript
+const best = bestItem(myData, { minWorth: 10 });
+if (best) return new Move(findPath(myData, best.pos)[0]);
+```
+
+### Other robots and fighting
+| Helper | Returns |
+|---|---|
+| `otherRobots(myData, maxAge?)` | The other robots you've seen that are still alive, each with `age`: ticks since you last saw it (its position may have changed since). `maxAge` keeps only recent sightings. |
+| `isOnOwnNest(robot)` | `true` if `robot` is on its own nest, where its armor repairs and destroying it earns no bounty. |
+| `canHit(myData, target)` | `true` if a shot at `target` would get there as far as your map shows: no known wall, door or other robot in the way (checked both ways, as the game does). |
+| `hitDamage(myData, attacker, defender)` | The damage one hit from `attacker` does to `defender`, after shields. |
+| `duel(myData, other)` | How a stand-up fight with `other` would go if you both started firing now: `{ iWin, myHits, theirHits, myTicks, theirTicks }`. `iWin` is `true` if you'd destroy it first. It uses `other` as you last saw it. |
+
+**`Memory`** remembers where you were shot from, so you can fight back or keep away. Make one in your constructor and update it at the start of every `run`:
+```javascript
+constructor() { super(); this.memory = new Memory(); }
+run(myData) {
+    this.memory.update(myData);
+    if (this.memory.wasJustHit(myData)) { /* fight back or run */ }
+    const best = bestItem(myData, { avoid: (x, y) => this.memory.isDangerous(myData, x, y) });
+    ...
+}
+```
+- `wasJustHit(myData, ticks = 30)`: hit in the last `ticks` ticks.
+- `recentShots(myData, forTicks = 1500)`: the shots at you in that time, newest first, as `{ pos, time, attackerID }`. When the shooter was out of scan range, `pos` is a guess 4 tiles away in the direction the shot came from.
+- `isDangerous(myData, x, y, radius = 4, forTicks = 1500)`: `true` within `radius` tiles of a recent shot's `pos`.
+
+### Timing
+| Helper | Returns |
+|---|---|
+| `ticksUntilNewItems(myData)` | Ticks until the next set of new items appears, or -1 if there are no more. |
+| `ticksUntilHubPrize(myData)` | Ticks until the next hub prize, or -1. |
+| `hubCenter(myData)` | The middle tile of the hub, where prizes appear, or `null` if there's no hub. |
+
+`myData.rules` holds the game's settings and schedule: `duration`, `freshBankLock`, `respawnDelay`, `respawnProtection`, `bountyShare`, `maxShieldBlock`, `nestRepairInterval`, `newItemTimes` and `hubPrizeTimes` (each a list of `gameTime` values, which count down), and `hub` (`{x, y}` or `null`).
+
 ## Debugging your robot
 - **The on-screen log** shows each robot's last 10 events. The same event repeated in a row is shown once with a count, such as `Scans the area ×12`.
 - **Download logs** saves every robot's complete log for the game as a text file.
@@ -342,6 +418,7 @@ Positions use the `Vector` class: `new Vector(x, y)`. `Move` and `Attack` target
 | `robotMap[x][y]` | number | The ID of the robot seen at x, y, or -1 for none. |
 | `robots[n]` | RobotData | What this robot knows about robot `n`. Its own entry is always current. Others are as of the last time they were scanned, and `undefined` until then. |
 | `robotCount` | number | How many robots are in the game. Robot IDs run from 0 to `robotCount - 1`. |
+| `rules` | object | The game's settings and schedule (see "Helpers"). |
 | `scanTime[x][y]` | number | The `gameTime` when x, y was last scanned, or -1 if it hasn't been scanned. |
 
 ### What you can see about other robots

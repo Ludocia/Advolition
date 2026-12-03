@@ -19,141 +19,104 @@ namespace Workshop {
 
     // A minimal robot to start from.
     const TEMPLATE = `// MyRobot: a new robot. It already works: it explores, picks up items,
-// brings them home and fires back when shot. Change it to make it your own.
+// brings them home, fights when it would win and runs when it wouldn't.
+// Change it to make it your own.
 //
 // @description Describe what your robot does. This text appears on its card.
 // @designer Your name
 // @version 0.1
 //
-// See the README ("How to play") for the actions and data your robot can use.
+// Each turn, run() goes through the steps below in order and does the first
+// one that applies. To change how your robot plays, change a step, or add
+// your own. The helpers it uses (findItems, duel, patrolTarget and so on)
+// are listed in the Helpers panel and in the README ("Helpers").
 
 class MyRobot extends Program {
     constructor() {
         super();
+        this.memory = new Memory();   // remembers where we were shot from
         this.turns = 0;
-        this.skip = new Set();   // "x,y" tiles to stop heading for (no route, or a Take failed)
-        this.danger = null;      // where we were last shot from, and until when to keep away
-        this.lastHitTime = null;
     }
 
     run(myData) {
+        this.memory.update(myData);
+        this.turns++;
         const me = myData.robots[myData.myID];
         const here = new Vector(me.pos.x, me.pos.y);
         const home = new Vector(me.nest.x, me.nest.y);
         const atHome = here.isEqualTo(home);
-        this.turns++;
+        const loot = lootItems(myData);
 
-        // If the last Take failed (for example, the nest is locked), stop trying there.
-        const last = me.lastAction;
-        if (last && last.command === 'take' && last.status === 'failed') this.skip.add(here.x + ',' + here.y);
-
-        // 1. Equip the starting gear.
+        // Step 1. Gear up: equip the starting kit.
         for (const name of ['Scanner', 'Armor', 'Blaster']) {
             const item = me.items.find(i => i.name === name);
             if (item && !item.isEquipped) return new Equip(name);
         }
 
-        // 2. After being hit, remember roughly where the shot came from and keep
-        //    away from there for a while. lastHit.from is null when the shooter
-        //    was beyond scan range; lastHit.direction still says which way.
-        const hit = me.lastHit;
-        const recentlyHit = hit && hit.time - myData.gameTime < 30;
-        if (recentlyHit && hit.time !== this.lastHitTime) {
-            this.lastHitTime = hit.time;
-            const from = hit.from ? new Vector(hit.from.x, hit.from.y)
-                : new Vector(here.x + 4 * hit.direction.x, here.y + 4 * hit.direction.y);
-            this.danger = { pos: from, until: myData.gameTime - 1500 };   // gameTime counts down
-        }
-        if (this.danger && myData.gameTime < this.danger.until) this.danger = null;
-
-        // Fire back while our armor holds, unless the shooter is clearly
-        // tougher (its armor, from our last scan of it, is well above ours).
-        // When our armor runs low, head home to repair.
-        const hurt = me.stats.armor < 30;
-        const shooter = hit ? myData.robots[hit.attackerID] : null;
-        const outmatched = shooter && shooter.stats && shooter.stats.armor > me.stats.armor + 20;
-        if (recentlyHit && hit.from && !hurt && !outmatched) return new Attack(new Vector(hit.from.x, hit.from.y));
-
-        const loot = me.items.filter(i => !i.isEquipped);
-
-        // Head home when time is nearly up (items only count once they're on
-        // the nest), allowing for the walk: each step takes about (bulk + 1)
-        // ticks, and gameTime counts down to 0.
-        const routeHome = atHome ? [] : findPath(myData, home, true);
-        if (myData.gameTime < (routeHome.length + 5) * (me.stats.bulk + 1) * 1.5) {
-            if (atHome) return loot.length > 0 ? new Drop(loot[0].name) : new Scan();
-            if (routeHome.length > 0) return new Move(routeHome[0]);
+        // Step 2. Fight back, or run. If we were just shot and can see the
+        // shooter, fire back if we'd win the duel. Otherwise head home, where
+        // our armor repairs.
+        let fleeing = false;
+        if (this.memory.wasJustHit(myData)) {
+            const shooter = myData.robots[me.lastHit.attackerID];
+            if (me.lastHit.from && shooter && duel(myData, shooter).iWin && canHit(myData, me.lastHit.from)) {
+                return new Attack(new Vector(me.lastHit.from.x, me.lastHit.from.y));
+            }
+            fleeing = true;
         }
 
-        // 3. Bank loot: at home, drop everything that isn't equipped.
+        // Step 3. Time to go home? Items only score once they're on the nest,
+        // so allow for the walk (with some to spare).
+        if (!atHome && myData.gameTime < ticksToReach(myData, home, true) * 1.5 + 100) return this.goTo(myData, home);
+
+        // Step 4. Bank: at home, drop everything we're carrying.
         if (atHome && loot.length > 0) return new Drop(loot[0].name);
 
-        // 4. Pick up a valuable item on this tile.
-        const itemHere = myData.itemMap[here.x][here.y].find(i => i.stats.worth > 0);
-        if (!atHome && itemHere && !this.skip.has(here.x + ',' + here.y) && me.items.length < me.stats.maxCarry) {
-            return new Take(itemHere.name);
-        }
+        // Step 5. Pick up a valuable item on this tile, if we're allowed to.
+        const itemHere = myData.itemMap[here.x][here.y].find(i => i.stats.worth > 0 && canTake(myData, here.x, here.y, i));
+        if (!atHome && itemHere && me.items.length < me.stats.maxCarry) return new Take(itemHere.name);
 
-        // 5. Look around every few turns.
+        // Step 6. Look around every few turns (the map only updates when we scan).
         if (this.turns % 6 === 1) return new Scan();
 
-        // 6. Carrying loot? Go home. Otherwise go to the nearest valuable item
-        //    seen, or explore: the nearest known tile next to an unscanned one.
-        let target = null;
-        if (hurt || loot.length >= 2 || me.items.length >= me.stats.maxCarry) target = home;
-        if (!target) target = this.nearest(myData, here, (x, y) =>
-            !(x === home.x && y === home.y) && myData.itemMap[x][y].some(i => i.stats.worth > 0));
-        if (!target) target = this.nearest(myData, here, (x, y) => this.isFrontier(myData, me, x, y));
-        // 7. Nothing left to explore? New items keep appearing, so patrol:
-        //    go and look at the nearest place we haven't seen for a while.
-        if (!target) target = this.nearest(myData, here, (x, y) => this.isStale(myData, me, x, y));
-        if (!target) target = home;
-        if (target.isEqualTo(here)) return new Scan();
+        // Step 7. Go home when hurt, fleeing, or carrying enough.
+        if (fleeing || me.stats.armor < 30 || carriedWorth(myData) >= 60 || me.items.length >= me.stats.maxCarry) {
+            return atHome ? new Scan() : this.goTo(myData, home);
+        }
 
-        // Walk around other robots if we can (a robot sitting on its nest
-        // won't move), else straight through, else through unscanned tiles.
+        // Step 8. Collect: the best item we know of (worth per step), keeping
+        // away from where we were recently shot from.
+        const best = bestItem(myData, { avoid: (x, y) => this.memory.isDangerous(myData, x, y) });
+        if (best) return this.goTo(myData, best.pos);
+
+        // Step 9. Explore: the nearest edge of the map we've seen.
+        const edge = nearestTile(myData, (x, y) => isFrontier(myData, x, y));
+        if (edge && !edge.isEqualTo(here)) return this.goTo(myData, edge);
+
+        // Step 10. Patrol: new items keep appearing, so go and look at the
+        // places we haven't seen for longest.
+        const patrol = patrolTarget(myData);
+        if (patrol) return this.goTo(myData, patrol);
+        return new Scan();
+    }
+
+    // One step toward the target: around other robots if we can, otherwise
+    // straight through, otherwise through tiles we haven't scanned.
+    goTo(myData, target) {
         let route = findPath(myData, target, false, true);
         if (route.length === 0) route = findPath(myData, target);
-        if (route.length === 0) route = findPath(myData, target, true);   // try through unscanned tiles
-        if (route.length === 0) { this.skip.add(target.x + ',' + target.y); return new Scan(); }
-        return new Move(route[0]);
-    }
-
-    // The closest tile (in a straight line) that passes a test.
-    nearest(myData, from, test) {
-        let best = null, bestDistance = Infinity;
-        for (let x = 0; x < myData.mapSize.x; x++) {
-            for (let y = 0; y < myData.mapSize.y; y++) {
-                if (this.skip.has(x + ',' + y) || !test(x, y)) continue;
-                if (this.danger && this.danger.pos.getDistanceTo(new Vector(x, y)) < 5) continue;   // too close to a shooter
-                const distance = from.getDistanceTo(new Vector(x, y));
-                if (distance < bestDistance) { best = new Vector(x, y); bestDistance = distance; }
-            }
-        }
-        return best;
-    }
-
-    // A tile we can walk on that we last scanned more than 1,000 ticks ago
-    // (gameTime counts down, so that's a scanTime more than 1,000 above it).
-    isStale(myData, me, x, y) {
-        const tile = myData.tileMap[x][y];
-        if (tile < 0 || !me.stats.permissiveTerrain.includes(myData.tiles[tile].name)) return false;
-        return myData.scanTime[x][y] - myData.gameTime > 1000;
-    }
-
-    // A tile we can walk on with an unscanned tile next to it.
-    isFrontier(myData, me, x, y) {
-        const tile = myData.tileMap[x][y];
-        if (tile < 0 || !me.stats.permissiveTerrain.includes(myData.tiles[tile].name)) return false;
-        for (let dx = -1; dx <= 1; dx++) {
-            for (let dy = -1; dy <= 1; dy++) {
-                const nx = x + dx, ny = y + dy;
-                if (nx >= 0 && ny >= 0 && nx < myData.mapSize.x && ny < myData.mapSize.y && myData.tileMap[nx][ny] < 0) return true;
-            }
-        }
-        return false;
+        if (route.length === 0) route = findPath(myData, target, true);
+        return route.length > 0 ? new Move(route[0]) : new Scan();
     }
 }
+
+// Ideas to try:
+// - Raid: bestItem(myData, { raid: true }) also finds unlocked items on other nests.
+// - Hub prizes: ticksUntilHubPrize(myData) and hubCenter(myData) say when and
+//   where the next one appears.
+// - Hunt: otherRobots(myData) lists robots you've seen; duel() says who'd win.
+//   Destroying a robot carrying loot earns a bounty (not on its own nest:
+//   check isOnOwnNest).
 
 new MyRobot();
 `;

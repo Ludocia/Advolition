@@ -25,6 +25,8 @@ function showScreen() {
     // (Sections are named "screen-..." so the browser doesn't also scroll to them.)
     document.querySelectorAll('.screen').forEach(s => s.hidden = s.id !== 'screen-' + name);
     document.querySelectorAll('nav a[data-screen]').forEach(a => a.classList.toggle('active', a.dataset.screen === name));
+    if (name !== 'workshop' && document.querySelector('.reference'))
+        Reference.toggle(false);
     // Leaving the arena ends the battle, so it doesn't keep running unseen.
     if (name !== 'arena')
         stopGame();

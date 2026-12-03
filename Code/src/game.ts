@@ -58,6 +58,7 @@ class Game {
         let robotID = this.programs.length-1;
         this.arena.robots.push(new RobotData(this.world, robotID, name, isDisplayed));
         this.scanData.push(new ScanData(this.world, this.arena.robots[robotID]));
+        this.scanData[robotID].rules = this.gameRules();
          
 
         // Choose nests for all robots so far (they start on their nests).
@@ -897,6 +898,24 @@ class Game {
         } else if(elapsed % interval == 0) {
             this.arena.spawnNewItems(elapsed / this.duration);
         }
+    }
+
+    // The rules and schedule given to programs in myData.rules. The times
+    // mirror spawnItems and spawnHubPrizes.
+    gameRules(): GameRules {
+        const w = this.world, newItemTimes: number[] = [], hubPrizeTimes: number[] = [];
+        const interval = w.itemSpawnInterval, sets = this.arena.quarters.length == 4 && w.quarterSpawnSets;
+        for(let elapsed = 1; elapsed < this.duration; elapsed ++) {
+            if(interval > 0 && (sets ? elapsed % (4 * interval) == 2 * interval : elapsed % interval == 0)) newItemTimes.push(this.duration - elapsed);
+            if(this.arena.hubCenter && w.hubPrizeStart > 0 && w.hubPrizeInterval > 0 && elapsed >= w.hubPrizeStart && (elapsed - w.hubPrizeStart) % w.hubPrizeInterval == 0) hubPrizeTimes.push(this.duration - elapsed);
+        }
+        const hub = this.arena.hubCenter;
+        return {
+            duration: this.duration, freshBankLock: w.freshBankLock, respawnDelay: w.respawnDelay,
+            respawnProtection: w.respawnProtection, bountyShare: w.bountyShare, maxShieldBlock: w.maxShieldBlock,
+            nestRepairInterval: w.nestRepairInterval, newItemTimes: newItemTimes,
+            hub: hub ? { x: hub.x, y: hub.y } : null, hubPrizeTimes: hubPrizeTimes,
+        };
     }
 
     // Hub prizes (see WorldData.hubPrizeStart), announced in the feed.

@@ -124,6 +124,7 @@
           <p>Load up to four robots from cards or scripts, review their code, and save them as cards. Then start the battle.</p>
         </div>
         <div class="workshop-actions">
+          <button id="workshop-reference" onclick="Reference.toggle()" aria-expanded="false" title="Built-in functions your robot can use">Helpers</button>
           <button id="workshop-samples" onclick="Workshop.loadSamples()">Add sample robots</button>
           <button id="workshop-battle" class="primary big" onclick="startBattle()">Start battle</button>
         </div>
@@ -207,6 +208,7 @@
   <script src="Code/dist/game.js"></script>
   <script src="Code/dist/cards.js"></script>
   <script src="Code/dist/code_editor.js"></script>
+  <script src="Code/dist/reference.js"></script>
   <script src="Code/dist/workshop.js"></script>
   <script src="Code/dist/help.js"></script>
   <script src="Code/dist/main.js"></script>

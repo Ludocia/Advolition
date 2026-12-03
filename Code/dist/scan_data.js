@@ -1,5 +1,6 @@
 "use strict";
 class ScanData {
+    rules = null;
     mapSize;
     myID;
     gameTime = 0;
