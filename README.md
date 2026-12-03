@@ -19,6 +19,8 @@ The game has three screens: the home page, **the workshop** and **the arena**. *
 - **Save script:** save the robot's code as a `.js` file.
 - **Clear:** empty the slot.
 
+**Tutorial lessons** loads one of six tutorial robots into an empty slot, with its code open (see "Tutorial" below).
+
 **Helpers** opens a searchable list of the built-in functions your robot can use (see "Helpers" below), the actions and the main `myData` fields, each with an example you can copy into your code.
 
 **Add sample robots** fills empty slots with sample robots, in the order of the sample list below (this works on the live site). All the sample robots are also on the home page, as cards to download. The workshop remembers your robots in this browser, so they're still there next time.
@@ -233,6 +235,20 @@ Rule changes sometimes change the data your program gets. Robots saved as cards 
 - **Failed actions are logged**, and program errors are logged with their line number.
 - **Swaps:** a swap with a robot stepping into your tile happens when the slower move finishes, and stepping onto your own nest always swaps you with whoever is on it.
 - **Spawn protection:** shots aimed past a protected robot fly through it, and shooting a protected robot doesn't set its `lastHit`.
+
+## Tutorial
+Six tutorial robots teach robot programming one idea at a time. Each is a complete robot that plays a full game, and each adds one idea to the one before, with notes at the top of its code explaining the new idea and suggesting things to try. Load them from the **Tutorial lessons** menu in the workshop, or read them in [`Samples/tutorial`](https://github.com/darozak/Advolition/tree/main/Samples/tutorial).
+
+| Lesson | What it adds | Mean score |
+|---|---|---|
+| [1. Explorer](Samples/tutorial/lesson1-explorer.js) | The game loop: `run`, `myData` and actions. Equip, scan, and walk to the edge of what you've seen. | 4 |
+| [2. Collector](Samples/tutorial/lesson2-collector.js) | Scoring: take items, carry them home, and drop them on your nest. | 133 |
+| [3. Patroller](Samples/tutorial/lesson3-patroller.js) | Memory: new items keep appearing, so keep revisiting the places you saw longest ago. | 353 |
+| [4. Timekeeper](Samples/tutorial/lesson4-timekeeper.js) | Time: be home with your loot when the game ends, and only start trips you can finish. | 388 |
+| [5. Survivor](Samples/tutorial/lesson5-survivor.js) | Danger: remember where you were shot from, fight back only when you'd win, and otherwise run home. | 400 |
+| [6. Strategist](Samples/tutorial/lesson6-strategist.js) | Locks: raid unlocked nests, re-lock your own pile, and race for hub prizes. | 505 |
+
+(Mean score over 32 games against Gatherer, Prospector and Bounty Hunter, every robot in every seat.) Lesson 6 is a good robot to make your own. The workshop's **New robot** template is about as strong as lesson 4 or 5, with steps in the same style.
 
 ## Programming your robot
 A program file must define a class that extends `Program`, give it a `run` method that takes the robot's scan data and returns an action, and end with an expression that creates an instance of the class.
