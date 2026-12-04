@@ -63,7 +63,7 @@ var Reference;
             about: 'The ID of the robot whose nest is at x, y (once you have scanned that robot), or -1.',
             example: 'const owner = nestOwner(myData, x, y);' },
         { group: 'Items', name: 'expiringItems', use: 'expiringItems(myData, withinTicks = 250, minWorth = 10)',
-            about: 'Defend your nest: items on your nest whose lock runs out within withinTicks, most valuable first, as { item, index }. Picking one up and putting it down again restarts its 1,200-tick lock, so raiders can\'t take it. Use the index so you take that exact copy.',
+            about: 'Defend your nest: items on your nest whose lock runs out within withinTicks, most valuable first, as { item, index } (items locked until the game ends are left out). Picking one up and putting it down again restarts its 1,200-tick lock, so raiders can\'t take it. Use the index so you take that exact copy.',
             example: 'if (atHome && me.items.length < me.stats.maxCarry) {\n    const e = expiringItems(myData)[0];\n    if (e) return new Take(e.item.name, e.index);\n}\n// next turn, the bank step drops it again',
             keys: 'defend nest raid raiders lock relock re-lock rebank protect pile' },
         { group: 'Items', name: 'nestUnlockIn', use: 'nestUnlockIn(myData, minWorth = 10)',

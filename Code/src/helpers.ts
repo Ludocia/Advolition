@@ -276,7 +276,7 @@ function canTake(myData: ScanData, x: number, y: number, item: Item): boolean {
 
 // Items on your own nest whose lock runs out within `withinTicks` (or that
 // are already unlocked), worth at least `minWorth`, most valuable first, as
-// { item, index }. Picking one up and putting it down again restarts its
+// { item, index }. Items whose lock lasts until the game ends are left out. Picking one up and putting it down again restarts its
 // lock, so raiders can't take it: stand on your nest and
 //     const e = expiringItems(myData)[0];
 //     if (e) return new Take(e.item.name, e.index);   // then Drop it next turn
@@ -288,6 +288,8 @@ function expiringItems(myData: ScanData, withinTicks: number = 250, minWorth: nu
     const list: { item: Item, index: number }[] = [];
     pile.forEach((item, index) => {
         if (item.stats.worth < minWorth) return;
+        // A lock that lasts until the game ends needs no restarting.
+        if (item.lockedUntil !== undefined && item.lockedUntil <= 0) return;
         if (item.lockedUntil === undefined || myData.gameTime - item.lockedUntil <= withinTicks) list.push({ item: item, index: index });
     });
     return list.sort((a, b) => b.item.stats.worth - a.item.stats.worth);

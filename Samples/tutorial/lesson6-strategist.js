@@ -72,6 +72,11 @@ class Strategist extends Program {
         if (atHome && loot.length > 0) return new Drop(loot[0].name);
 
         // 5. NEW (defend): at home, re-lock banked items that are about to unlock.
+        //    Anything on your nest counts for your score, spare gear too, so
+        //    this re-locks a banked Railgun as well as treasure (worth 15 or
+        //    more). Near the end of the game you'll see it pick items up and put
+        //    them down one after another: each is a different item, and items
+        //    whose lock lasts until the game ends are left alone.
         if (atHome && me.items.length < me.stats.maxCarry) {
             const expiring = expiringItems(myData, 250, 15)[0];
             if (expiring) return new Take(expiring.item.name, expiring.index);

@@ -166,6 +166,12 @@ select { font: inherit; background: var(--panel-2); color: var(--text); border: 
 .help-content { max-width: 900px; min-width: 0; color: #d6d9de; }
 .help-content h2 { font-size: 26px; margin: 36px 0 12px; padding-top: 8px; border-top: 1px solid var(--line); scroll-margin-top: 70px; }
 .help-content h2:first-child { margin-top: 0; border-top: 0; padding-top: 0; }
+.help-folded > summary { cursor: pointer; list-style: none; }
+.help-folded > summary::-webkit-details-marker { display: none; }
+.help-folded > summary h2 { display: inline-block; width: 100%; }
+.help-folded > summary h2::before { content: '▸ '; color: var(--muted); }
+.help-folded[open] > summary h2::before { content: '▾ '; }
+.help-folded:not([open]) > summary h2::after { content: ' (click to show)'; font-size: 14px; font-weight: normal; color: var(--muted); }
 .help-content h3 { font-size: 19px; margin: 24px 0 8px; scroll-margin-top: 70px; }
 .help-content p, .help-content li { line-height: 1.6; }
 .help-content ul, .help-content ol { padding-left: 22px; }
