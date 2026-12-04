@@ -264,7 +264,7 @@ namespace Cards {
     }
 
     export function describe(code: string): RobotInfo {
-        const name = robotName(code);
+        const className = robotName(code);
         const header: string[] = [];
         for (const line of code.split('\n')) {
             const t = line.trim();
@@ -281,9 +281,11 @@ namespace Cards {
             else field = null;
         }
         if (!fields.designer && fields.author) fields.designer = fields.author;
+        // The robot's name: its "// @name" field, or else its class name.
+        const name = (fields.name || '').replace(/\s+/g, ' ').trim().slice(0, 30) || className;
         const plain = header.filter(l => !/^@\w+/.test(l));
-        const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        let tagline = (plain[0] || '').replace(new RegExp('^' + escapedName + ':\\s*', 'iu'), '');
+        const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        let tagline = (plain[0] || '').replace(new RegExp('^(' + escape(name) + '|' + escape(className) + '):\\s*', 'iu'), '');
         tagline = tagline.charAt(0).toUpperCase() + tagline.slice(1);
         const abilities: string[] = [];
         let inAbility = false;

@@ -281,7 +281,7 @@ var Cards;
         return (code.match(new RegExp(`class\\s+(${id})\\s+extends\\s+Program\\b`, 'u')) || [])[1] || 'Unnamed Robot';
     }
     function describe(code) {
-        const name = robotName(code);
+        const className = robotName(code);
         const header = [];
         for (const line of code.split('\n')) {
             const t = line.trim();
@@ -306,9 +306,11 @@ var Cards;
         }
         if (!fields.designer && fields.author)
             fields.designer = fields.author;
+        // The robot's name: its "// @name" field, or else its class name.
+        const name = (fields.name || '').replace(/\s+/g, ' ').trim().slice(0, 30) || className;
         const plain = header.filter(l => !/^@\w+/.test(l));
-        const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        let tagline = (plain[0] || '').replace(new RegExp('^' + escapedName + ':\\s*', 'iu'), '');
+        const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        let tagline = (plain[0] || '').replace(new RegExp('^(' + escape(name) + '|' + escape(className) + '):\\s*', 'iu'), '');
         tagline = tagline.charAt(0).toUpperCase() + tagline.slice(1);
         const abilities = [];
         let inAbility = false;

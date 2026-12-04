@@ -13,6 +13,7 @@ class Game {
     static robotColours = [[235, 87, 87], [86, 156, 255], [96, 205, 110], [240, 200, 60]];
     kills = [];
     deaths = [];
+    errorInFeed = new Set(); // robots whose first program error is in the feed
     events_feed = []; // every kill and raid, oldest first
     flashes = []; // raids, shown on the map
     shots = [];
@@ -106,6 +107,16 @@ class Game {
                         if (robot.logEntry[robot.logEntry.length - 1] != entry)
                             console.error(`${robot.name}: ${errorText}`);
                         this.appendToLog(robot, this.gameTime, entry);
+                        // The first error of each robot also goes in the feed, so it is
+                        // seen even when nobody is reading that robot's log.
+                        if (!this.errorInFeed.has(i)) {
+                            this.errorInFeed.add(i);
+                            let what = entry.startsWith('Program error') ? `'s program failed${entry.slice('Program error'.length)}` : `: ${entry}`;
+                            if (what.length > 100)
+                                what = what.slice(0, 99) + '…';
+                            this.addToFeed('', this.colourOf(i), [{ text: robot.name, rgb: this.colourOf(i) },
+                                { text: `${what} (see its log)`, rgb: [255, 120, 120] }]);
+                        }
                     }
                     let action = this.checkAction(i, result.action);
                     if (result.error !== undefined) {
@@ -247,37 +258,38 @@ class Game {
             // The robot's name, in its colour.
             this.paper.drawText(leftDisplayFrame + 10, topTextFrame, this.arena.robots[robotID].name, this.colourOf(robotID), 'left', 'bold 14px Arial');
             topTextFrame += lineSpacing;
-            topTextFrame += lineSpacing * 0.5;
-            topTextFrame = this.paper.showStatus(centerTextFrame, topTextFrame, 'Tick', this.duration - this.gameTime, statRGB, false);
+            // What it's doing, in words: its plan note (from this.show), or else its latest action.
+            const robot = this.arena.robots[robotID];
+            const plan = this.plans[robotID];
+            const doing = !robot.isAlive ? 'Destroyed'
+                : plan && plan.note ? `Plan: ${plan.note}`
+                    : robot.logEntry.length ? robot.logEntry[robot.logEntry.length - 1] : 'Starting up';
+            const fit = (text) => text.length > 30 ? text.slice(0, 29) + '…' : text;
+            this.paper.drawText(leftDisplayFrame + 10, topTextFrame, fit(doing), [220, 220, 220], 'left', '12px Arial');
+            topTextFrame += lineSpacing;
+            const atHome = robot.isAlive && robot.pos.x == robot.nest.x && robot.pos.y == robot.nest.y;
+            const where = !robot.isAlive ? `Back in ${Math.max(0, this.gameTime - (robot.deathTime - this.world.respawnDelay))} ticks`
+                : atHome ? 'At home' : `Out, ${Math.max(Math.abs(robot.pos.x - robot.nest.x), Math.abs(robot.pos.y - robot.nest.y))} tiles from home`;
+            this.paper.drawText(leftDisplayFrame + 10, topTextFrame, where, statRGB, 'left', '12px Arial');
+            topTextFrame += lineSpacing;
             topTextFrame += lineSpacing * 0.5;
             topTextFrame = this.paper.showStatus(centerTextFrame, topTextFrame, 'Score', this.arena.getScore(robotID), statRGB, true);
-            topTextFrame = this.paper.showStatus(centerTextFrame, topTextFrame, 'Banked', this.bankedWorth(robotID), statRGB, true);
-            topTextFrame = this.paper.showStatus(centerTextFrame, topTextFrame, 'Carrying', this.carriedWorth(robotID), statRGB, true);
-            topTextFrame = this.paper.showStatus(centerTextFrame, topTextFrame, 'Bounty', this.arena.bounty[robotID] || 0, statRGB, true);
-            topTextFrame = this.paper.showStatus(centerTextFrame, topTextFrame, 'Bulk', this.arena.robots[robotID].stats.bulk, statRGB, false);
-            topTextFrame = this.paper.showStatus(centerTextFrame, topTextFrame, 'Action Time', this.arena.robots[robotID].stats.getActionTime(), statRGB, false);
+            topTextFrame = this.paper.showStatus(centerTextFrame, topTextFrame, 'Banked at home', this.bankedWorth(robotID), statRGB, true);
+            topTextFrame = this.paper.showStatus(centerTextFrame, topTextFrame, 'Carrying (worth)', this.carriedWorth(robotID), statRGB, true);
+            topTextFrame = this.paper.showStatus(centerTextFrame, topTextFrame, 'Bounty earned', this.arena.bounty[robotID] || 0, statRGB, false);
             topTextFrame += lineSpacing * 0.5;
-            topTextFrame = this.paper.showStatus(centerTextFrame, topTextFrame, 'X Home', this.arena.robots[robotID].nest.x, statRGB, false);
-            topTextFrame = this.paper.showStatus(centerTextFrame, topTextFrame, 'Y Home', this.arena.robots[robotID].nest.y, statRGB, false);
+            topTextFrame = this.paper.showStatus(centerTextFrame, topTextFrame, 'Load (bulk)', robot.stats.bulk, statRGB, true);
+            topTextFrame = this.paper.showStatus(centerTextFrame, topTextFrame, 'Ticks per step', robot.stats.getActionTime(), statRGB, true);
+            topTextFrame = this.paper.showStatus(centerTextFrame, topTextFrame, 'Scan range', robot.stats.scanRange, statRGB, true);
             topTextFrame += lineSpacing * 0.5;
-            topTextFrame = this.paper.showStatus(centerTextFrame, topTextFrame, 'X Position', this.arena.robots[robotID].pos.x, statRGB, false);
-            topTextFrame = this.paper.showStatus(centerTextFrame, topTextFrame, 'Y Position', this.arena.robots[robotID].pos.y, statRGB, false);
-            // Display attributes
+            const sum = (values) => values.reduce((a, b) => a + b, 0);
+            topTextFrame = this.paper.showStatus(centerTextFrame, topTextFrame, 'Armor', robot.stats.armor, this.hpsColor[robotID].value(), true);
+            topTextFrame = this.paper.showStatus(centerTextFrame, topTextFrame, 'Weapons (damage)', sum(robot.stats.attack), this.hpsColor[robotID].value(), true);
+            topTextFrame = this.paper.showStatus(centerTextFrame, topTextFrame, 'Shields', sum(robot.stats.shield), this.hpsColor[robotID].value(), false);
+            // Its home and position, for reading its log.
             topTextFrame += lineSpacing * 0.5;
-            topTextFrame = this.paper.showStatus(centerTextFrame, topTextFrame, 'Scan Range', this.arena.robots[robotID].stats.scanRange, statRGB, false);
-            topTextFrame += lineSpacing * 0.5;
-            for (var i = 0; i < this.arena.robots[robotID].stats.elements.length; i++) {
-                let attack = this.arena.robots[robotID].stats.attack[i];
-                let element = this.arena.robots[robotID].stats.elements[i];
-                topTextFrame = this.paper.showStatus(centerTextFrame, topTextFrame, element + " Attack", attack, this.hpsColor[robotID].value(), false);
-            }
-            topTextFrame += lineSpacing * 0.5;
-            for (var i = 0; i < this.arena.robots[robotID].stats.elements.length; i++) {
-                let shield = this.arena.robots[robotID].stats.shield[i];
-                let element = this.arena.robots[robotID].stats.elements[i];
-                topTextFrame = this.paper.showStatus(centerTextFrame, topTextFrame, element + " Shield", shield, this.hpsColor[robotID].value(), false);
-            }
-            topTextFrame = this.paper.showStatus(centerTextFrame, topTextFrame, "Armor", this.arena.robots[robotID].stats.armor, this.hpsColor[robotID].value(), false);
+            this.paper.drawText(leftDisplayFrame + 10, topTextFrame, `Home (${robot.nest.x}, ${robot.nest.y}) · now (${robot.pos.x}, ${robot.pos.y})`, [120, 120, 120], 'left', '11px Arial');
+            topTextFrame += lineSpacing;
             // The log goes under the stats; it is drawn last (below).
             topTextFrame += lineSpacing * 2;
             const logTop = topTextFrame;

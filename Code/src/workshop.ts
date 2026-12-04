@@ -18,14 +18,14 @@ namespace Workshop {
     let slots: Slot[] = [];
 
     // A minimal robot to start from.
-    const TEMPLATE = `// MyRobot: a new robot. It already works: it explores, picks up items,
-// brings them home, fights when it would win and runs when it wouldn't.
-// Change it to make it your own.
+    const TEMPLATE = `// A new robot. It already works: it explores, picks up items, brings them
+// home, fights when it would win and runs when it wouldn't. Change it to
+// make it your own.
 //
-// To rename it, change "MyRobot" in both places: the "class MyRobot" line
-// below and "new MyRobot();" at the very end. The name is shown in battles
+// To rename it, change the @name line below. The name is shown in battles
 // and on its card.
 //
+// @name MyRobot
 // @description Describe what your robot does. This text appears on its card.
 // @designer Your name
 // @version 0.1
