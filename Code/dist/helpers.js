@@ -16,6 +16,7 @@
  * straight steps when they're just as short.
  */
 function findPath(myData, target, allowUnknown = false, avoidRobots = false) {
+    checkArg(target && typeof target.x == 'number' && typeof target.y == 'number', 'findPath', 'a position {x, y} to go to', target);
     const me = myData.robots[myData.myID];
     const width = myData.mapSize.x, height = myData.mapSize.y;
     const sx = Math.round(me.pos.x), sy = Math.round(me.pos.y);
