@@ -562,6 +562,7 @@ new MyRobot();
         ['gatherer.js', 'Gatherer (collector)'], ['sentinel.js', 'Sentinel (guard)'], ['prospector.js', 'Prospector (treasure hunter)'],
         ['pirate.js', 'Pirate (raider)'], ['bounty-hunter.js', 'Bounty Hunter (fighter)'], ['bulwark.js', 'Bulwark (defender)'],
         ['sprinter.js', 'Sprinter (speedster)'],
+        ['gatherer.js,prospector.js,bounty-hunter.js', 'Gatherer, Prospector and Bounty Hunter (4 robots)'],
     ];
     Workshop.LESSONS = [
         { file: 'lesson1-explorer.js', title: '1. Explorer: scan and explore' },
