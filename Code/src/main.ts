@@ -92,6 +92,7 @@ async function runGame() {
 
     // End any game that is already running.
     stopGame();
+    if (isPaused) togglePause();   // a new battle always starts playing
     const runID = gameRunID;
     const empty = document.getElementById('arena-empty');
     if (battleRobots.length === 0) {
@@ -381,6 +382,10 @@ async function runMatchup(name: string, code: string, opponentFile: string) {
     const mine = { scores: [] as number[], wins: 0, deaths: 0, kills: 0, lostOnDeath: 0, raidedFromMe: 0, raidedByMe: 0, notHome: 0, lostAway: 0, stuck: 0, errors: 0, firstError: '' };
     const relocks = /\bexpiringItems\s*\(/.test(code);   // does the robot already re-lock its pile?
     const shows = /\bthis\.show\s*\(/.test(code);   // does it draw its plans?
+    // The last test of this robot against this opponent, to compare with.
+    const key = `${name}|${opponentFile}`;
+    let previous: { code: string, avg: number, se: number, wins: number } | null = null;
+    try { previous = (JSON.parse(localStorage.getItem('advolition.matchups') || '{}') || {})[key] || null; } catch (e) { previous = null; }
     const theirs = { scores: [] as number[], wins: 0 };
     const failures = new Map<string, number>();
     const problems = new Set<string>();
@@ -409,6 +414,16 @@ async function runMatchup(name: string, code: string, opponentFile: string) {
             : failed / Math.max(1, games) >= 20 ? 'Your robot repeats actions that fail. Its log in the arena says why each one failed (in your program, me.lastAction.reason); see "Debugging your robot" in How to play.'
             : 'No big leaks. To score more, find more: patrol for new items, race for hub prizes, or raid unlocked nests.';
         const problemText = [...problems].map(p => `<p class="message error">${escapeHtml(p)}</p>`).join('');
+        // Before and after: did the change help?
+        let compare = '';
+        if (done && previous && games === MATCHUP_GAMES) {
+            const now = avg(mine.scores), nowSe = stdErr(mine.scores), diff = Math.round(now - previous.avg);
+            const noise = 2 * Math.sqrt(nowSe * nowSe + previous.se * previous.se);
+            compare = previous.code === code
+                ? `Same code as your last test against ${opponent}, so the same result.`
+                : `Your last test against ${opponent}, before your latest changes: ${Math.round(previous.avg)} ± ${Math.round(previous.se)} with ${fmt(previous.wins)} wins. Now: ${Math.round(now)} ± ${Math.round(nowSe)} with ${fmt(mine.wins)} wins, ${diff >= 0 ? diff + ' higher' : -diff + ' lower'}. ` +
+                  (Math.abs(diff) < noise ? `That's less than ${Math.round(noise)}, so it may just be luck: the change made little difference on these maps.` : diff > 0 ? 'That is more than luck would explain: your change helped.' : 'That is more than luck would explain: your change made it worse.');
+        }
         if (games === 0) { panel.innerHTML = `<h3>${heading}</h3>${problemText}`; return; }
         panel.innerHTML = `<h3>${heading}</h3>
             <table><thead><tr><th>Robot</th><th>Wins</th><th>Average score</th></tr></thead><tbody>
@@ -424,6 +439,7 @@ async function runMatchup(name: string, code: string, opponentFile: string) {
             ${row('Failed actions', `${fmt(Math.round(failed / Math.max(1, games) * 10) / 10)}`, topFailures)}
             ${row('Program errors', `${fmt(Math.round(mine.errors / games * 10) / 10)}`, mine.firstError ? `the first: ${escapeHtml(mine.firstError)}` : '')}
             </tbody></table>
+            ${compare ? `<p class="message">${escapeHtml(compare)}</p>` : ''}
             ${advice ? `<p class="message">${escapeHtml(advice)}</p>` : ''}
             ${problemText}
             <p class="hint">${MATCHUP_GAMES} one-on-one battles on the same maps every time, so you can compare versions of your robot fairly. Scores change a lot from map to map, so the ± shows how far each average could be off by luck: a difference smaller than about twice the ± may be luck, not your change. The map below shows the last battle.</p>`;
@@ -512,6 +528,13 @@ async function runMatchup(name: string, code: string, opponentFile: string) {
     }
     rng.setSeed(Date.now());
     show(`${escapeHtml(shownName)} vs ${escapeHtml(opponent)}: ${mine.scores.length} battles`, true);
+    if (mine.scores.length === MATCHUP_GAMES) {
+        try {
+            const saved = JSON.parse(localStorage.getItem('advolition.matchups') || '{}') || {};
+            saved[key] = { code: code, avg: avg(mine.scores), se: stdErr(mine.scores), wins: mine.wins };
+            localStorage.setItem('advolition.matchups', JSON.stringify(saved));
+        } catch (e) { /* storage unavailable: no comparison next time */ }
+    }
     if (lastGame) { lastGame.draw(); showFeed(lastGame); }
     if (testRunID === runID) { testRunID = -1; updateArenaControls(); }
 }
