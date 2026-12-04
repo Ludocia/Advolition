@@ -16,6 +16,10 @@ var Workshop;
 // brings them home, fights when it would win and runs when it wouldn't.
 // Change it to make it your own.
 //
+// To rename it, change "MyRobot" in both places: the "class MyRobot" line
+// below and "new MyRobot();" at the very end. The name is shown in battles
+// and on its card.
+//
 // @description Describe what your robot does. This text appears on its card.
 // @designer Your name
 // @version 0.1
@@ -23,7 +27,8 @@ var Workshop;
 // Each turn, run() goes through the steps below in order and does the first
 // one that applies. To change how your robot plays, change a step, or add
 // your own. The helpers it uses (findItems, duel, patrolTarget and so on)
-// are listed in the Helpers panel and in the README ("Helpers").
+// are listed in the Helpers panel (the Helpers button above) and in
+// How to play ("Helpers").
 
 class MyRobot extends Program {
     constructor() {
@@ -106,8 +111,14 @@ class MyRobot extends Program {
     // straight through, otherwise through tiles we haven't scanned.
     goTo(myData, target, note) {
         this.show(target, note);   // draws the route and note in the arena (Show plans)
-        let route = findPath(myData, target, false, true);
-        if (route.length === 0) route = findPath(myData, target);
+        // Walk around other robots, unless that's a long way round (they'll
+        // probably move) and we haven't just bumped into one; then straight
+        // through; then through unseen tiles.
+        const me = myData.robots[myData.myID];
+        if (me.lastAction && me.lastAction.command === 'move' && me.lastAction.status === 'failed') this.bumpedAt = myData.gameTime;
+        const justBumped = this.bumpedAt !== undefined && this.bumpedAt - myData.gameTime < 100;
+        const around = findPath(myData, target, false, true), direct = findPath(myData, target);
+        let route = around.length > 0 && (direct.length === 0 || justBumped || around.length <= direct.length + 6) ? around : direct;
         if (route.length === 0) route = findPath(myData, target, true);
         return route.length > 0 ? new Move(route[0]) : new Scan();
     }
@@ -313,6 +324,15 @@ new MyRobot();
         else {
             try {
                 (await SandboxedBot.load(code)).stop();
+                // After Apply, play a short trial so mistakes that only show up
+                // when the code runs (a misspelled name, say) are caught here.
+                if (showLine) {
+                    const problem = await trialRun(code);
+                    if (changes[i] !== change)
+                        return;
+                    if (problem)
+                        setStatus(i, `Applied, but in a short trial run your robot hit an error: ${problem.entry}.${problem.hint} It can still battle, but it loses every turn the error happens. The robot's log in the arena shows it too.`, 'error');
+                }
             }
             catch (e) {
                 if (changes[i] !== change)
@@ -323,6 +343,31 @@ new MyRobot();
         }
         updateBattleButton();
         updateSaveCard(i);
+    }
+    // Plays the robot alone for 600 ticks and returns its first program error, if any.
+    async function trialRun(code) {
+        rng.setSeed(4242);
+        const game = new Game(new GaiaData(), 10000);
+        try {
+            game.addRobot(await SandboxedBot.load(code, 1), 'Trial', false);
+            for (let tick = 0; tick < 600 && game.gameTime > 0; tick++) {
+                await game.run(false);
+                const error = (game.fullLogs[0] || []).find(line => /^Program (error|stopped)/.test(line.entry));
+                if (error) {
+                    const undefinedName = error.entry.match(/(\S+) is not defined/);
+                    const hint = undefinedName ? ` Is "${undefinedName[1]}" spelled right? Names are case-sensitive; the actions are Scan, Move, Take, Drop, Equip, Unequip, Attack and Say.` : '';
+                    return { entry: error.entry, hint: hint };
+                }
+            }
+            return null;
+        }
+        catch (e) {
+            return null;
+        }
+        finally {
+            game.stop();
+            rng.setSeed(Date.now());
+        }
     }
     // A robot that can't battle can't be saved as a card (fix it first).
     function updateSaveCard(i) {
@@ -515,7 +560,22 @@ new MyRobot();
         }
     }
     Workshop.loadLesson = loadLesson;
+    let loadingSamples = false; // the Start button waits until every sample has loaded
     async function loadSamples() {
+        if (loadingSamples)
+            return;
+        loadingSamples = true;
+        updateBattleButton();
+        try {
+            await addSamples();
+        }
+        finally {
+            loadingSamples = false;
+            updateBattleButton();
+        }
+    }
+    Workshop.loadSamples = loadSamples;
+    async function addSamples() {
         const samples = ['Samples/gatherer.js', 'Samples/sentinel.js', 'Samples/prospector.js', 'Samples/pirate.js', 'Samples/bounty-hunter.js', 'Samples/bulwark.js', 'Samples/sprinter.js'];
         const empty = slots.map((s, i) => s.code ? -1 : i).filter(i => i >= 0);
         const message = document.getElementById('workshop-message');
@@ -544,7 +604,6 @@ new MyRobot();
         if (message)
             message.textContent = '';
     }
-    Workshop.loadSamples = loadSamples;
     // ------------------------------------------------------------------------
     // Saving cards.
     // ------------------------------------------------------------------------
@@ -599,7 +658,11 @@ new MyRobot();
         const ready = slots.filter((s, i) => s.code && !broken[i]).length;
         const cant = slots.filter((s, i) => s.code && broken[i]).length;
         const button = document.getElementById('workshop-battle');
-        if (button) {
+        if (button && loadingSamples) {
+            button.disabled = true;
+            button.textContent = 'Loading sample robots…';
+        }
+        else if (button) {
             button.disabled = ready === 0;
             button.textContent = (ready ? `Start battle with ${ready} robot${ready > 1 ? 's' : ''}` : 'Start battle') +
                 (cant ? ` (${cant} can't battle)` : '');

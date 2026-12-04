@@ -138,7 +138,6 @@ class Room extends Feature {
         return this;
     }
     debug() {
-        console.log("room", this._x1, this._y1, this._x2, this._y2);
     }
     isValid(isWallCallback, canBeDugCallback) {
         let left = this._x1 - 1;
@@ -222,7 +221,6 @@ class Corridor extends Feature {
         return new this(x, y, x + dx * length, y + dy * length);
     }
     debug() {
-        console.log("corridor", this._startX, this._startY, this._endX, this._endY);
     }
     isValid(isWallCallback, canBeDugCallback) {
         let sx = this._startX;

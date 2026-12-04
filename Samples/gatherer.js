@@ -3,7 +3,7 @@
 // @description Explores the dungeon, collects items and banks them on its nest,
 //   fights back when shot, and always makes it home before time runs out.
 // @designer Advolition samples
-// @version 1.2
+// @version 1.3
 // @colour red
 // @traits Collector, Banker, Explorer, Retaliator
 //
@@ -149,6 +149,9 @@ class Gatherer extends Program {
 
     // Walk one step toward a target, marking it unreachable if there's no route.
     goTo(myData, target) {
+        // Show plans: draw the route, noted with what's there.
+        const nest = myData.robots[myData.myID].nest, pile = myData.itemMap[target.x] ? myData.itemMap[target.x][target.y] : null;
+        this.show(target, target.x === nest.x && target.y === nest.y ? 'home' : pile && pile.length ? pile[0].name : '');
         let route = findPath(myData, target, false, true);   // around other robots if we can
         if (route.length === 0) route = findPath(myData, target);
         if (route.length === 0) route = findPath(myData, target, true);   // try through unscanned tiles

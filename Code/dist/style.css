@@ -201,6 +201,7 @@ select { font: inherit; background: var(--panel-2); color: var(--text); border: 
 .bench-controls { display: inline-flex; gap: 6px; align-items: center; padding-left: 8px; border-left: 1px solid var(--line); }
 .bench-controls label { color: var(--muted); display: inline-flex; gap: 4px; align-items: center; }
 #canvas { display: block; width: 100%; height: auto; background: #000; border-radius: 8px; }
+.arena-scroll-hint { display: none; }
 
 @media (max-width: 640px) {
   main { padding: 16px; }
@@ -210,6 +211,10 @@ select { font: inherit; background: var(--panel-2); color: var(--text); border: 
   .slot-card-box, .card-view, .slot-placeholder { width: 100%; max-width: 320px; flex-basis: auto; }
   .slot.empty .slot-placeholder { aspect-ratio: auto; min-height: 90px; max-width: none; }
   .slot.empty .slot-card-box { max-width: none; }
+  /* On a phone, show the arena at a readable size and let it scroll sideways. */
+  .arena-view { overflow-x: auto; -webkit-overflow-scrolling: touch; border-radius: 8px; }
+  .arena-view #canvas { width: 1100px; max-width: none; }
+  .arena-scroll-hint { display: block; margin: 6px 0; }
 }
 
 /* The helper reference (workshop) */

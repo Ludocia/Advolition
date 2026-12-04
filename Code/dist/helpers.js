@@ -94,7 +94,7 @@ function checkArg(ok, helper, what, got) {
         return;
     let shown;
     try {
-        shown = typeof got == 'object' && got !== null ? JSON.stringify(got).slice(0, 40) : String(got);
+        shown = typeof got == 'string' ? `"${got.slice(0, 40)}"` + (/number/.test(what) ? ' (text, not a number)' : '') : typeof got == 'object' && got !== null ? JSON.stringify(got).slice(0, 40) : String(got);
     }
     catch (e) {
         shown = typeof got;
@@ -368,6 +368,7 @@ function carriedWorth(myData) {
 // can't reach are left out.
 //   memory: your Memory; tiles where a Take failed recently are skipped.
 function findItems(myData, options = {}) {
+    checkFindOptions('findItems', options);
     const minWorth = options.minWorth ?? 1, raid = options.raid ?? false, maxSteps = options.maxSteps ?? Infinity;
     const me = myData.robots[myData.myID];
     const dist = distanceMap(myData, new Vector(me.pos.x, me.pos.y));
@@ -399,8 +400,29 @@ function findItems(myData, options = {}) {
     }
     return found.sort((a, b) => b.value - a.value);
 }
+// Throws a clear error for a misspelled option or a value of the wrong kind,
+// rather than quietly ignoring it.
+function checkFindOptions(helper, options) {
+    checkArg(options !== null && typeof options == 'object' && !Array.isArray(options), helper, 'options as an object, such as { minWorth: 10 }', options);
+    const known = ['minWorth', 'minWorthPerBulk', 'raid', 'maxSteps', 'avoid', 'memory'];
+    for (const key of Object.keys(options)) {
+        checkArg(known.includes(key), helper, `options named ${known.join(', ')}`, key);
+        const value = options[key];
+        if (value === undefined)
+            continue;
+        if (key == 'minWorth' || key == 'minWorthPerBulk' || key == 'maxSteps')
+            checkArg(typeof value == 'number' && !Number.isNaN(value) && value >= 0, helper, `${key} as a number >= 0`, value);
+        if (key == 'raid')
+            checkArg(typeof value == 'boolean', helper, 'raid as true or false', value);
+        if (key == 'avoid')
+            checkArg(typeof value == 'function', helper, 'avoid as a function (x, y) => true or false', value);
+        if (key == 'memory')
+            checkArg(value && typeof value.takeFailedAt == 'function', helper, 'memory as your Memory (this.memory)', value);
+    }
+}
 // The best item findItems finds (same options), or null.
 function bestItem(myData, options = {}) {
+    checkFindOptions('bestItem', options);
     return findItems(myData, options)[0] ?? null;
 }
 // The other robots your robot has seen, each with `age`: ticks since it was
@@ -532,6 +554,7 @@ class Memory {
     }
     // Shots fired at you in the last `forTicks` ticks, newest first.
     recentShots(myData, forTicks = 1500) {
+        checkArg(myData && typeof myData.gameTime == 'number', 'recentShots', 'myData', myData);
         return this.shots.filter(s => s.time - myData.gameTime <= forTicks).reverse();
     }
     // True if x, y is within `radius` tiles of where you were shot from in the
@@ -543,6 +566,7 @@ class Memory {
     // or the item has gone): findItems and bestItem skip such tiles when you
     // pass them { memory: this.memory }.
     takeFailedAt(myData, x, y, forTicks = 300) {
+        checkArg(myData && typeof myData.gameTime == 'number', 'takeFailedAt', 'myData', myData);
         return this.failedTakes.some(f => f.pos.x == x && f.pos.y == y && f.time - myData.gameTime <= forTicks);
     }
     // Raids on your nest that you noticed in the last `forTicks` ticks, newest
@@ -550,6 +574,7 @@ class Memory {
     // your nest (from standing on it or scanning it) is missing items that
     // you didn't take yourself, so it can be noticed a while after it happened.
     recentRaids(myData, forTicks = 1500) {
+        checkArg(myData && typeof myData.gameTime == 'number', 'recentRaids', 'myData', myData);
         return this.raids.filter(r => r.time - myData.gameTime <= forTicks).reverse();
     }
     // True if you noticed a raid on your nest in the last `forTicks` ticks.
@@ -592,6 +617,7 @@ class Memory {
     }
     // True if you were hit in the last `ticks` ticks.
     wasJustHit(myData, ticks = 30) {
+        checkArg(myData && typeof myData.gameTime == 'number', 'wasJustHit', 'myData', myData);
         return this.lastHitTime !== null && this.lastHitTime - myData.gameTime <= ticks;
     }
 }

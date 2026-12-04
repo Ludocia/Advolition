@@ -46,7 +46,7 @@ namespace Reference {
 
         // Items
         { group: 'Items', name: 'findItems', use: 'findItems(myData, { minWorth, minWorthPerBulk, raid, maxSteps, avoid, memory })',
-          about: 'Every item you know of and could go and take, best first. Each entry is { pos, item, steps, value }, where value is worth per step. Skips your own nest, locked items and unreachable ones. raid: true includes unlocked items on other nests; avoid(x, y) skips tiles; memory: this.memory skips tiles where a Take just failed; minWorthPerBulk skips items worth less than that per point of bulk (heavy, cheap gear slows you down).',
+          about: 'Every item you know of and could go and take, best first. Each entry is { pos, item, steps, value }, where value is worth per step. Skips your own nest, locked items and unreachable ones. raid: true includes unlocked items on other nests; avoid(x, y) skips tiles; memory: this.memory skips tiles where a Take just failed; minWorthPerBulk skips items worth less than that per point of bulk (heavy, cheap gear slows you down): 4 skips Scanners and Armor, 7 also Railguns, 11 keeps only treasure. A misspelled option is an error.',
           example: 'const items = findItems(myData, { minWorth: 20 });\nfor (const found of items) console.log(found.item.name, found.steps);\n// late in the game, only light, valuable items:\nconst late = bestItem(myData, { minWorthPerBulk: myData.gameTime < 2000 ? 10 : 0 });',
           keys: 'bulk heavy light value worth per bulk late' },
         { group: 'Items', name: 'bestItem', use: 'bestItem(myData, options?)',
@@ -102,10 +102,10 @@ namespace Reference {
           example: 'const soon = ticksUntilNewItems(myData);\nif (soon >= 0 && soon < 100) { /* new items any moment: time to patrol */ }' },
         { group: 'Timing', name: 'ticksUntilHubPrize', use: 'ticksUntilHubPrize(myData)',
           about: 'Ticks until the next prize appears in the middle of the hub, or -1 if there are no more.',
-          example: 'const hub = hubCenter(myData);\nconst due = ticksUntilHubPrize(myData);   // -1 once there are no more\nif (hub && due >= 0 && due < ticksToReach(myData, hub) + 50) {\n    // head for the hub\n}' },
+          example: 'const hub = hubCenter(myData);\nconst due = ticksUntilHubPrize(myData);   // -1 once there are no more\nif (hub && due >= 0 && due < ticksToReach(myData, hub, true) + 50) {\n    // head for the hub\n}' },
         { group: 'Timing', name: 'hubCenter', use: 'hubCenter(myData)',
           about: 'The middle tile of the hub room, where hub prizes appear, or null if the map has no hub.',
-          example: 'const hub = hubCenter(myData);\nconst due = ticksUntilHubPrize(myData);\nif (hub && due >= 0 && due < ticksToReach(myData, hub) + 80) {\n    // be on the hub when the prize appears\n    if (here.isEqualTo(hub)) return new Scan();\n    return new Move(findPath(myData, hub)[0]);\n}',
+          example: 'const hub = hubCenter(myData);\nconst due = ticksUntilHubPrize(myData);\nif (hub && due >= 0 && due < ticksToReach(myData, hub, true) + 80) {\n    // be on the hub when the prize appears\n    if (here.isEqualTo(hub)) return new Scan();\n    return new Move(findPath(myData, hub)[0]);\n}',
           keys: 'prize hub race centre center' },
         { group: 'Timing', name: 'myData.rules', use: 'myData.rules',
           about: 'The game\'s rules and schedule: duration, freshBankLock, respawnDelay, respawnProtection, bountyShare, maxShieldBlock, nestRepairInterval, newItemTimes, hub and hubPrizeTimes. Times are gameTime values, which count down.',
