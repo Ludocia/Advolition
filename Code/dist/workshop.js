@@ -227,7 +227,7 @@ new MyRobot();
         // Test against one sample robot (see runMatchup in main.ts).
         const test = el('select', 'slot-test');
         test.setAttribute('aria-label', `Test the robot in slot ${i + 1} against a sample robot`);
-        test.title = `${MATCHUP_LABEL}: plays 10 one-on-one battles and shows where your robot's points went.`;
+        test.title = `${MATCHUP_LABEL}: plays 10 battles against the robots you pick, on the same maps every time, and shows where your robot's points went.`;
         test.append(new Option(`${MATCHUP_LABEL}…`, ''));
         for (const [file, label] of OPPONENTS)
             test.append(new Option(label, file));
@@ -243,7 +243,16 @@ new MyRobot();
         const apply = el('button', 'primary', 'Apply changes');
         const hint = el('span', 'hint', 'Read the code before it fights. Edits apply to this slot; save it as a new card to share them. Tab indents; press Esc, then Tab, to leave the editor.');
         reviewBar.append(apply, hint);
-        review.append(CodeEditor.attach(editor), reviewBar);
+        // Apply sits above the editor, where it can be seen without scrolling.
+        review.append(reviewBar, CodeEditor.attach(editor));
+        // Say so when the editor holds changes that aren't applied yet.
+        editor.addEventListener('input', () => {
+            const now = !!slots[i].code && editor.value !== views[i].shown;
+            const pending = apply.classList.contains('pending');
+            if (now && !pending)
+                setStatus(i, 'You have changes that aren\'t applied yet. Press Apply changes (Start battle, Test against and saving apply them too).', '');
+            apply.classList.toggle('pending', now);
+        });
         root.append(head, body, review);
         // Loading
         file.onchange = () => { if (file.files && file.files[0])
@@ -283,6 +292,8 @@ new MyRobot();
             runMatchup(Cards.describe(code).name, code, file);
         };
         saveScript.onclick = () => {
+            if (editor.value !== views[i].shown && slots[i].code)
+                applyEdits(i); // save what's in the editor
             const code = slots[i].code;
             if (!code)
                 return;
@@ -331,6 +342,9 @@ new MyRobot();
                     const problem = await trialRun(code);
                     if (changes[i] !== change)
                         return;
+                    const at = problem && problem.entry.match(/on line (\d+)/);
+                    if (at && showLine && !views[i].review.hidden)
+                        CodeEditor.goToLine(views[i].editor, Number(at[1]));
                     if (problem)
                         setStatus(i, `${showLine ? 'Applied' : 'Loaded'}, but in a short trial run your robot hit an error: ${problem.entry}.${problem.hint} ` +
                             (problem.entry.startsWith('Program stopped')
@@ -355,7 +369,22 @@ new MyRobot();
     const checks = new Set(); // program checks under way (each may start a trial)
     function trialsDone() { return Promise.all([...checks, trial].map(p => p.catch(() => null))); }
     Workshop.trialsDone = trialsDone;
-    // Plays the robot alone for 600 ticks and returns its first program error, if any.
+    // A simple opponent for trial runs, so mistakes in code about other robots
+    // show up too: it wanders to random places, scanning now and then.
+    const TRIAL_OPPONENT = `class Wanderer extends Program {
+    run(myData) {
+        if (!this.goal || !(this.steps-- > 0)) {
+            this.steps = 30;
+            this.goal = { x: Math.floor(Math.random() * myData.mapSize.x), y: Math.floor(Math.random() * myData.mapSize.y) };
+            return new Scan();
+        }
+        const path = findPath(myData, this.goal, true);
+        if (path.length === 0) { this.goal = null; return new Scan(); }
+        return new Move(path[0]);
+    }
+}
+new Wanderer();`;
+    // Plays the robot for 1,000 ticks against a wandering opponent and returns its first program error, if any.
     function trialRun(code) {
         const run = trial.then(() => playTrial(code));
         trial = run.catch(() => null);
@@ -367,16 +396,13 @@ new MyRobot();
         const game = new Game(new GaiaData(), 10000);
         try {
             game.addRobot(await SandboxedBot.load(code, 1), 'Trial', false);
-            for (let tick = 0; tick < 600 && game.gameTime > 0; tick++) {
+            game.addRobot(await SandboxedBot.load(TRIAL_OPPONENT, 2), 'Wanderer', false);
+            for (let tick = 0; tick < 1000 && game.gameTime > 0; tick++) {
                 await game.run(false);
                 const error = (game.fullLogs[0] || []).find(line => /^Program (error|stopped)|failed: (not a valid action|unknown command)/.test(line.entry));
                 if (error) {
-                    const undefinedName = error.entry.match(/(\S+) is not defined/);
-                    const missing = error.entry.match(/Cannot read properties of (undefined|null) \(reading '([^']*)'\)/);
-                    const hint = undefinedName ? ` Is "${undefinedName[1]}" spelled right? Names are case-sensitive; the actions are Scan, Move, Take, Drop, Equip, Unequip, Attack and Say.`
-                        : missing ? ` Something on that line is ${missing[1]} (it doesn't exist), so it has no "${missing[2]}". Usually a misspelled property name further up (such as best.position instead of best.pos; the Helpers panel lists the right names), or a helper that found nothing (check for null before using what it returns).`
-                            : '';
-                    return { entry: error.entry, hint: hint };
+                    const hint = SandboxedBot.runtimeHint(error.entry);
+                    return { entry: error.entry, hint: hint ? ' ' + hint : '' };
                 }
             }
             return null;
@@ -427,6 +453,7 @@ new MyRobot();
         if (!replace && v.editor.value !== v.shown)
             return;
         v.shown = code;
+        v.review.querySelector('.slot-review-bar .primary')?.classList.remove('pending');
         if (v.editor.value === code)
             return; // keeps the reader's place after "Apply changes"
         v.editor.value = code;
@@ -498,9 +525,8 @@ new MyRobot();
         slots[i] = { code, source };
         save();
         // A card field the game doesn't know is probably misspelled (@nmae).
-        const unknown = Cards.unknownFields(code).map(u => `"@${u.field}"${u.meant ? ` (did you mean @${u.meant}?)` : ''}`);
-        if (unknown.length)
-            message += ` This code has a card field the game doesn't know: ${unknown.join(', ')}. The fields are @${Cards.FIELDS.filter(f => f !== 'color' && f !== 'author').join(', @')}.`;
+        for (const warning of Cards.fieldWarnings(code))
+            message += ' ' + warning;
         setStatus(i, message, kind);
         render(i);
         updateBattleButton();
@@ -562,7 +588,7 @@ new MyRobot();
         ['gatherer.js', 'Gatherer (collector)'], ['sentinel.js', 'Sentinel (guard)'], ['prospector.js', 'Prospector (treasure hunter)'],
         ['pirate.js', 'Pirate (raider)'], ['bounty-hunter.js', 'Bounty Hunter (fighter)'], ['bulwark.js', 'Bulwark (defender)'],
         ['sprinter.js', 'Sprinter (speedster)'],
-        ['gatherer.js,prospector.js,bounty-hunter.js', 'Gatherer, Prospector and Bounty Hunter (4 robots)'],
+        ['gatherer.js,prospector.js,bounty-hunter.js', 'Gatherer + Prospector + Bounty Hunter'],
     ];
     Workshop.LESSONS = [
         { file: 'lesson1-explorer.js', title: '1. Explorer: scan and explore' },
@@ -661,6 +687,8 @@ new MyRobot();
         setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     }
     async function saveAsCard(i) {
+        if (slots[i].code && views[i].editor.value !== views[i].shown)
+            applyEdits(i); // save what's in the editor
         const code = slots[i].code;
         if (!code)
             return;

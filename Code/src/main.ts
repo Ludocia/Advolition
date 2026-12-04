@@ -202,7 +202,7 @@ function showPhoneBoard(game: Game) {
     const rows = order.map(i => {
         const [r, g, b] = game.colourOf(i);
         return `<li><span class="dot" style="background:rgb(${r},${g},${b})">${i + 1}</span><span class="name">${escapeHtml(game.arena.robots[i].name)}</span>` +
-            `<span class="score">${game.arena.getScore(i)}</span><span class="status">${escapeHtml(game.statusOf(i))}</span></li>`;
+            `<span class="status">${escapeHtml(game.statusOf(i))}</span><span class="score">${game.arena.getScore(i)}</span></li>`;
     }).join('');
     const html = `<p class="time">${game.gameTime > 0 ? `Time left: ${game.gameTime}` : 'Game over'}</p><ol>${rows}</ol>`;
     if (html !== shownBoard) { board.innerHTML = html; shownBoard = html; }
@@ -374,11 +374,11 @@ window.addEventListener('DOMContentLoaded', () => {
 // Test against one opponent: a quick one-on-one series from the workshop,
 // showing where the robot's points went.
 // ---------------------------------------------------------------------------
-const MATCHUP_GAMES = 10;
+const MATCHUP_GAMES = 10, MATCHUP_MORE = 50;   // a quick test, and "Test on 50 maps"
 
 // `opponentFile` is one sample's file, or several separated by commas for a
 // battle with more robots.
-async function runMatchup(name: string, code: string, opponentFile: string) {
+async function runMatchup(name: string, code: string, opponentFile: string, count: number = MATCHUP_GAMES) {
     if (location.hash !== '#arena') location.hash = '#arena';
     stopGame();
     const runID = gameRunID;
@@ -410,14 +410,23 @@ async function runMatchup(name: string, code: string, opponentFile: string) {
     const oneOpponent = rivals.length === 1;
     const shownName = names.includes(name) ? `${name} (yours)` : name;
 
-    const mine = { scores: [] as number[], wins: 0, deaths: 0, kills: 0, lostOnDeath: 0, raidedFromMe: 0, raidedByMe: 0, notHome: 0, lostAway: 0, stuck: 0, errors: 0, firstError: '' };
+    const mine = { scores: [] as number[], won: [] as number[], wins: 0, deaths: 0, kills: 0, lostOnDeath: 0, raidedFromMe: 0, raidedByMe: 0, notHome: 0, lostAway: 0, stuck: 0, atHome: 0, errors: 0, firstError: '' };
     const relocks = /\bexpiringItems\s*\(/.test(code);   // does the robot already re-lock its pile?
     const shows = /\bthis\.show\s*\(/.test(code);   // does it draw its plans?
-    // The last test of this robot against this opponent, to compare with.
+    // The tests of this robot against these opponents kept in this browser:
+    // the latest, and the one before it with other code. Battle n is on the
+    // same map every time, so a new version is compared battle by battle
+    // with the last test of different code.
+    type Result = { code: string, scores: number[], won: number[] };
     const key = `${name}|${opponentFile}`;
-    let previous: { code: string, scores: number[], wins: number } | null = null;
-    try { previous = (JSON.parse(localStorage.getItem('advolition.matchups') || '{}') || {})[key] || null; } catch (e) { previous = null; }
-    if (previous && !(Array.isArray(previous.scores) && previous.scores.length === MATCHUP_GAMES)) previous = null;   // saved by an older version
+    const valid = (r: any): r is Result => !!r && typeof r.code === 'string' && Array.isArray(r.scores) && Array.isArray(r.won) && r.scores.length === r.won.length;
+    let history: { latest?: Result, before?: Result } = {};
+    try {
+        const h = (JSON.parse(localStorage.getItem('advolition.matchups') || '{}') || {})[key] || {};
+        history = { latest: valid(h.latest) ? h.latest : undefined, before: valid(h.before) ? h.before : undefined };   // older formats are dropped
+    } catch (e) { history = {}; }
+    const sameAsLatest = !!history.latest && history.latest.code === code;
+    const previous: Result | null = !sameAsLatest && history.latest ? history.latest : history.before && history.before.code !== code ? history.before : null;
     const failures = new Map<string, number>();
     const problems = new Set<string>();
     const per = (total: number) => mine.scores.length ? Math.round(total / mine.scores.length) : 0;
@@ -437,7 +446,8 @@ async function runMatchup(name: string, code: string, opponentFile: string) {
                 : `${oneOpponent ? opponent + ' takes' : 'The other robots take'} more from your nest than your robot takes back. Items you bank are only safe for 1,200 ticks; picking them up and putting them down again at home restarts that. Tutorial lesson 6 shows how (the expiringItems helper), and "Defending your nest" in How to play explains it.` },
             { worth: mine.lostAway, tip: 'Your robot is often away from home when the game ends, so neither its loot nor its own worth count. Make it head home in time: tutorial lesson 4 (Timekeeper) shows how (the ticksToReach and timeForTrip helpers).' },
         ].sort((a, b) => b.worth - a.worth);
-        const advice = !done ? '' : mine.errors > 0 ? `Fix the program errors first: they cost your robot its turn.${mine.firstError ? ` The first was "${mine.firstError}".` : ''} Its log shows the line.`
+        const advice = !done ? '' : mine.errors > 0 ? `Fix the program errors first: they cost your robot its turn.${mine.firstError ? ` The first was "${mine.firstError}". ${SandboxedBot.runtimeHint(mine.firstError)}` : ''} Its log shows the line.`
+            : mine.atHome / Math.max(1, games) >= 4000 ? `Your robot spends most of the game at home (${fmt(per(mine.atHome))} ticks a game), so it collects little. Find out what keeps it there: battle it with "Show plans" ticked, or read its log for the reason it goes home.`
             : mine.stuck / Math.max(1, games) >= 1000 ? 'Your robot spends a long time in one spot away from home, going nowhere.' + (shows
                 ? ' Battle it with "Show plans" ticked to see where it is trying to go.'
                 : ' To see where it is trying to go, add this.show(target, \'a note\') before it moves (as the tutorial lessons from lesson 2 on do), then battle it with "Show plans" ticked.') + ' See "Showing your robot\'s plan" in How to play.'
@@ -447,18 +457,24 @@ async function runMatchup(name: string, code: string, opponentFile: string) {
         const problemText = [...problems].map(p => `<p class="message error">${escapeHtml(p)}</p>`).join('');
         // Before and after: did the change help?
         let compare = '';
-        if (done && previous && games === MATCHUP_GAMES) {
-            // Battle n is on the same map both times, so compare battle by battle.
-            const before = previous.scores, diffs = mine.scores.map((score, n) => score - before[n]);
-            const better = diffs.filter(d => d > 0).length, worse = diffs.filter(d => d < 0).length;
-            const change = Math.round(avg(diffs)), sure = Math.abs(avg(diffs)) > 2 * stdErr(diffs);
-            const verdict = change === 0 ? 'No change on average.'
-                : sure ? (change > 0 ? 'That is a clear difference: your change helped.' : 'That is a clear difference: your change made it worse.')
-                : 'That is too mixed to be sure: on other maps it could go the other way. Try another opponent too, or change one more thing and test again.';
-            compare = previous.code === code
-                ? `Same code as your last test against ${opponent}, so the same result.`
-                : `Compared with your last test against ${opponent} (before your latest changes), your robot scored ${change >= 0 ? change + ' more' : -change + ' less'} per battle on average (${Math.round(avg(before))} then, ${Math.round(avg(mine.scores))} now), ` +
-                  `with ${fmt(previous.wins)} wins then and ${fmt(mine.wins)} now. It did better in ${better} of the ${MATCHUP_GAMES} battles and worse in ${worse}. ${verdict}`;
+        if (done && games === count && (previous || sameAsLatest)) {
+            const notes: string[] = [];
+            if (sameAsLatest && history.latest && count <= history.latest.scores.length) notes.push(`Same code as your last test against ${opponent}, so the same result.`);
+            if (previous) {
+                const k = Math.min(previous.scores.length, games);
+                const before = previous.scores.slice(0, k), diffs = mine.scores.slice(0, k).map((score, n) => score - before[n]);
+                const better = diffs.filter(d => d > 0).length, worse = diffs.filter(d => d < 0).length, same = k - better - worse;
+                const change = Math.round(avg(diffs)), sure = k > 1 && Math.abs(avg(diffs)) > 2 * stdErr(diffs);
+                const winsThen = previous.won.slice(0, k).reduce((a, b) => a + b, 0), winsNow = mine.won.slice(0, k).reduce((a, b) => a + b, 0);
+                const verdict = change === 0 && !sure ? 'No change on average.'
+                    : sure ? (change > 0 ? 'That is a clear difference: your change helped.' : 'That is a clear difference: your change made it worse.')
+                    : `That is too mixed to be sure${change > 0 ? ' (it may have helped a little)' : ' (it may have made things a little worse)'}.` +
+                      (count < MATCHUP_MORE ? ` Ten maps aren't enough to see a small difference: press "Test on ${MATCHUP_MORE} maps" below to find out.` : ' The difference is small either way.');
+                notes.push(`Compared with your earlier version (your last test against ${opponent} with different code), over the same ${k} maps your robot scored ${change >= 0 ? change + ' more' : -change + ' less'} per battle on average ` +
+                    `(${Math.round(avg(before))} then, ${Math.round(avg(mine.scores.slice(0, k)))} now), with ${fmt(winsThen)} wins then and ${fmt(winsNow)} now. ` +
+                    `It did better in ${better} of the ${k} battles, worse in ${worse}${same ? ` and the same in ${same}` : ''}. ${verdict}`);
+            }
+            compare = notes.join(' ');
         }
         if (games === 0) { panel.innerHTML = `<h3>${heading}</h3>${problemText}`; return; }
         panel.innerHTML = `<h3>${heading}</h3>
@@ -471,41 +487,59 @@ async function runMatchup(name: string, code: string, opponentFile: string) {
             ${row('Destroyed', `${fmt(Math.round(mine.deaths / Math.max(1, games) * 10) / 10)} times`, `dropping ${per(mine.lostOnDeath)} worth of loot`)}
             ${row('Raided from its nest', `${per(mine.raidedFromMe)} worth`, `(it raided ${per(mine.raidedByMe)} worth itself)`)}
             ${row('Away from home at the end', `${mine.notHome} of ${games} games`, `losing ${per(mine.lostAway)} worth (its loot and its own worth)`)}
+            ${row('At home', `${fmt(per(mine.atHome))} ticks`, 'before the last 1,000 ticks (banking takes a little; much more means it waits there)')}
             ${row('Stuck in one spot', `${fmt(per(mine.stuck))} ticks`, 'away from home, for 1,000 ticks or more at a time')}
             ${row('Failed actions', `${fmt(Math.round(failed / Math.max(1, games) * 10) / 10)}`, topFailures)}
-            ${row('Program errors', `${fmt(Math.round(mine.errors / games * 10) / 10)}`, mine.firstError ? `the first: ${escapeHtml(mine.firstError)}` : '')}
+            ${row('Program errors', `${fmt(Math.round(mine.errors / games * 10) / 10)}`, mine.firstError ? `the first: ${escapeHtml(mine.firstError)} ${escapeHtml(SandboxedBot.runtimeHint(mine.firstError))}` : '')}
             </tbody></table>
             ${compare ? `<p class="message">${escapeHtml(compare)}</p>` : ''}
             ${advice ? `<p class="message">${escapeHtml(advice)}</p>` : ''}
             ${problemText}
-            <p class="hint">${MATCHUP_GAMES} ${oneOpponent ? 'one-on-one battles' : `battles with ${rivals.length + 1} robots`} on the same maps every time, so the same code always gets the same result, and a new version is compared with the last one battle by battle. Scores change a lot from map to map, and the ± shows how much: with other maps, the average could easily be off by that much. The map below shows the last battle.</p>`;
+            ${done && games === count && count < MATCHUP_MORE ? `<p><button class="primary" id="test-more">Test on ${MATCHUP_MORE} maps</button> <span class="hint">Plays ${MATCHUP_MORE} battles${previous ? ', and your earlier version on the extra maps too, so the two can be compared' : ''} (a few minutes). Use it when 10 battles are too mixed to tell.</span></p>` : ''}
+            <p class="hint">${count} ${oneOpponent ? 'one-on-one battles' : `battles with ${rivals.length + 1} robots`} on the same maps every time, so the same code always gets the same result, and a new version is compared with the last one battle by battle. Scores change a lot from map to map, and the ± shows how much: with other maps, the average could easily be off by that much. The map below shows the last battle.</p>`;
+        const more = document.getElementById('test-more');
+        if (more) more.onclick = () => runMatchup(name, code, opponentFile, MATCHUP_MORE);
     };
 
     // Stopped, restarted or left mid-test: say so, rather than leave "battle n of 10…".
     const stopped = () => {
-        show(`${escapeHtml(shownName)} vs ${escapeHtml(opponent)}: stopped after ${mine.scores.length} of ${MATCHUP_GAMES} battles`, false);
+        show(`${escapeHtml(shownName)} vs ${escapeHtml(opponent)}: stopped after ${mine.scores.length} of ${count} battles`, false);
         const e = document.getElementById('arena-empty');
         if (e && !panel.hidden) e.hidden = true;
     };
-    for (let n = 1; n <= MATCHUP_GAMES; n++) {
-        show(`${escapeHtml(shownName)} vs ${escapeHtml(opponent)}: battle ${n} of ${MATCHUP_GAMES}…`, false);
+    const colours = Cards.battleHues([code, ...rivals.map(r => r.code)].map(c => Cards.hueOf(c)));
+    // Sets up battle n with `myCode` as your robot: null if it couldn't start, 'stopped' if the test was stopped.
+    const setUp = async (n: number, myCode: string): Promise<{ game: Game, me: number } | null | 'stopped'> => {
         rng.setSeed(3000 + Math.ceil(n / 2));   // each map is played twice, with the robots in different seats
         const game = new Game(new GaiaData(), 10000);
-        const everyone = [[shownName, code], ...rivals.map(r => [r.name, r.code])];
+        const everyone = [[shownName, myCode], ...rivals.map(r => [r.name, r.code])];
         const seat = (n - 1) % everyone.length;   // your robot's seat moves round from battle to battle
         const order = [...everyone.slice(everyone.length - seat), ...everyone.slice(0, everyone.length - seat)];
         for (const [robotName, robotCode] of order) {
             try { game.addRobot(await SandboxedBot.load(robotCode, rng.getUniformInt(0, 2147483647)), robotName, true); }
-            catch (error) { problems.add(`${robotName} couldn't battle because ${error instanceof Error ? error.message : error}`); }
-            if (runID != gameRunID) { game.stop(); stopped(); return; }
+            catch (error) { if (myCode === code || robotName !== shownName) problems.add(`${robotName} couldn't battle because ${error instanceof Error ? error.message : error}`); }
+            if (runID != gameRunID) { game.stop(); return 'stopped'; }
         }
         const me = game.arena.robots.findIndex(r => r.name === shownName);
-        if (me < 0 || game.programs.length < everyone.length) { game.stop(); break; }
+        if (me < 0 || game.programs.length < everyone.length) { game.stop(); return null; }
+        // Your robot keeps its card colour (as in the workshop); the others get colours that stand out from it.
+        game.useHues(order.map(([robotName]) => colours[everyone.findIndex(([n]) => n === robotName)]));
+        return { game, me };
+    };
+    // Who won: a tie shares the win.
+    const winShare = (scores: number[], i: number) => { const top = Math.max(...scores); return scores[i] === top ? 1 / scores.filter(s => s === top).length : 0; };
+
+    for (let n = 1; n <= count; n++) {
+        show(`${escapeHtml(shownName)} vs ${escapeHtml(opponent)}: battle ${n} of ${count}…`, false);
+        const setup = await setUp(n, code);
+        if (setup === 'stopped') { stopped(); return; }
+        if (!setup) break;
+        const { game, me } = setup;
 
         // Count what this robot loses along the way. This battle's counts are
         // added to the totals only when it finishes, so a stopped test shows
         // the finished battles alone.
-        const tally = { lostOnDeath: 0, raidedFromMe: 0, raidedByMe: 0, stuck: 0, failures: new Map<string, number>() };
+        const tally = { lostOnDeath: 0, raidedFromMe: 0, raidedByMe: 0, stuck: 0, atHome: 0, failures: new Map<string, number>() };
         const dropItem = game.dropItem.bind(game);
         game.dropItem = (robot: RobotData, itemID: number, destroyed: boolean = false) => {
             if (destroyed && robot.robotID === me && robot.items[itemID]) tally.lostOnDeath += robot.items[itemID].stats.worth;
@@ -532,6 +566,8 @@ async function runMatchup(name: string, code: string, opponentFile: string) {
         let anchor = { x: -9, y: -9 }, anchorTime = game.gameTime;
         const checkStuck = (end: boolean) => {
             const r = game.arena.robots[me];
+            // Time spent at home, except at the end of the game (when going home is right).
+            if (!end && r.isAlive && r.pos.x === r.nest.x && r.pos.y === r.nest.y && game.gameTime > 1000) tally.atHome += 25;
             const away = r.isAlive && !(r.pos.x === r.nest.x && r.pos.y === r.nest.y);
             const moved = !away || Math.max(Math.abs(r.pos.x - anchor.x), Math.abs(r.pos.y - anchor.y)) > 1;
             if (moved || end) {
@@ -549,16 +585,14 @@ async function runMatchup(name: string, code: string, opponentFile: string) {
         game.stop();
 
         const scores = game.arena.robots.map((r, i) => game.arena.getScore(i));
-        const top = Math.max(...scores), winners = scores.filter(s => s === top).length;   // a tie shares the win
-        mine.scores.push(scores[me]);
-        if (scores[me] === top) mine.wins += 1 / winners;
+        mine.scores.push(scores[me]); mine.won.push(winShare(scores, me)); mine.wins += winShare(scores, me);
         for (const rival of rivals) {
             const i = game.arena.robots.findIndex(r => r.name === rival.name);
             rival.scores.push(scores[i]);
-            if (scores[i] === top) rival.wins += 1 / winners;
+            rival.wins += winShare(scores, i);
         }
         mine.deaths += game.deaths[me];
-        mine.lostOnDeath += tally.lostOnDeath; mine.raidedFromMe += tally.raidedFromMe; mine.raidedByMe += tally.raidedByMe; mine.stuck += tally.stuck;
+        mine.lostOnDeath += tally.lostOnDeath; mine.raidedFromMe += tally.raidedFromMe; mine.raidedByMe += tally.raidedByMe; mine.stuck += tally.stuck; mine.atHome += tally.atHome;
         tally.failures.forEach((n, reason) => failures.set(reason, (failures.get(reason) || 0) + n));
         const robot = game.arena.robots[me];
         if (!(robot.isAlive && robot.pos.x === robot.nest.x && robot.pos.y === robot.nest.y)) {
@@ -569,12 +603,36 @@ async function runMatchup(name: string, code: string, opponentFile: string) {
         mine.errors += errorLines.reduce((sum, line) => sum + line.count, 0);
         if (!mine.firstError && errorLines.length) mine.firstError = errorLines[0].entry.slice(0, 120);
     }
+    // For a longer test, play the earlier version on the maps it hasn't been
+    // tested on yet, so the two can be compared battle by battle.
+    if (previous && mine.scores.length === count && previous.scores.length < count) {
+        const from = previous.scores.length + 1;
+        for (let n = from; n <= count; n++) {
+            show(`${escapeHtml(shownName)} vs ${escapeHtml(opponent)}: playing your earlier version on the extra maps, for the comparison (${n - from + 1} of ${count - from + 1})…`, false);
+            const setup = await setUp(n, previous.code);
+            if (setup === 'stopped') { stopped(); return; }
+            if (!setup) break;
+            const { game, me } = setup;
+            let ticks = 0;
+            while (game.gameTime > 0) {
+                await game.run(false);
+                if (++ticks % 250 === 0) await new Promise(r => setTimeout(r, 0));
+                if (runID != gameRunID) { game.stop(); stopped(); return; }
+            }
+            game.stop();
+            const scores = game.arena.robots.map((r, i) => game.arena.getScore(i));
+            previous.scores.push(scores[me]); previous.won.push(winShare(scores, me));
+        }
+    }
     rng.setSeed(Date.now());
     show(`${escapeHtml(shownName)} vs ${escapeHtml(opponent)}: ${mine.scores.length} battles`, true);
-    if (mine.scores.length === MATCHUP_GAMES) {
+    if (mine.scores.length === count) {
         try {
             const saved = JSON.parse(localStorage.getItem('advolition.matchups') || '{}') || {};
-            saved[key] = { code: code, scores: mine.scores, wins: mine.wins };
+            const result: Result = { code: code, scores: mine.scores, won: mine.won };
+            // Keep the longer of two tests of the same code, and the earlier version (now perhaps longer).
+            const latest = sameAsLatest && history.latest && history.latest.scores.length > count ? history.latest : result;
+            saved[key] = { latest: latest, before: previous || undefined };
             localStorage.setItem('advolition.matchups', JSON.stringify(saved));
         } catch (e) { /* storage unavailable: no comparison next time */ }
     }

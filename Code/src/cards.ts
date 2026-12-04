@@ -282,6 +282,22 @@ namespace Cards {
         });
     }
 
+    // Problems with a robot's card fields, in words (none: []).
+    export function fieldWarnings(code: string): string[] {
+        const warnings: string[] = [];
+        const unknown = unknownFields(code).map(u => `"@${u.field}"${u.meant ? ` (did you mean @${u.meant}?)` : ''}`);
+        if (unknown.length) warnings.push(`This code has a card field the game doesn't know: ${unknown.join(', ')}. The fields are @${FIELDS.filter(f => f !== 'color' && f !== 'author').join(', @')}.`);
+        const fields = describe(code).fields;
+        const colour = (fields.colour || fields.color || '').trim();
+        if (colour && !Object.prototype.hasOwnProperty.call(COLOURS, colour.toLowerCase()))
+            warnings.push(`"@colour ${colour}" isn't one of the card colours, so a colour is picked for it. The colours are ${Object.keys(COLOURS).join(', ')}.`);
+        const name = (fields.name || '').replace(/\s+/g, ' ').trim();
+        if (name.length > 30) warnings.push(`The @name is longer than 30 characters, so it is cut to "${name.slice(0, 30)}".`);
+        if (!fields.name && /\/\*[\s\S]*?@name\b[\s\S]*?\*\//.test(code))
+            warnings.push('Card fields such as @name only count in // comment lines at the very top of the code, not inside /* */.');
+        return warnings;
+    }
+
     export function describe(code: string): RobotInfo {
         const className = robotName(code);
         const header: string[] = [];
@@ -358,21 +374,23 @@ namespace Cards {
 
     /**
      * The card's colour (its hue, 0-359): the one named by the code's
-     * "// @colour" field, or else one picked from its name and designer (so
-     * it stays the same when the code is edited).
+     * "// @colour" field, or else one picked from its class name and designer
+     * (so it stays the same when the code is edited or the robot renamed
+     * with @name).
      */
     export function hueOf(code: string) {
-        const info = describe(code), fields = info.fields;
+        const fields = describe(code).fields;
         const named = (fields.colour || fields.color || "").trim().toLowerCase();
         if (Object.prototype.hasOwnProperty.call(COLOURS, named)) return COLOURS[named];
         const hues = Object.values(COLOURS);
-        return hues[hashString(info.name + '|' + (fields.designer || '')) % hues.length];
+        return hues[hashString(robotName(code) + '|' + (fields.designer || '')) % hues.length];
     }
 
     /**
      * The colours robots get in a battle, in order: each keeps its card's
      * colour, unless it is too close to an earlier robot's; then it gets the
-     * nearest card colour that is far enough from all of them. The workshop
+     * card colour that stands out most from all of them (the nearest such, if
+     * several stand out as much). The workshop
      * shows the same colours, so a robot looks the same in both.
      */
     export function battleHues(hues: number[]): number[] {
@@ -381,8 +399,9 @@ namespace Cards {
         for (const hue of hues) {
             const free = (h: number) => chosen.every(c => gap(h, c) >= 30);
             if (free(hue)) { chosen.push(hue); continue; }
-            const options = Object.values(COLOURS).filter(free).sort((a, b) => gap(a, hue) - gap(b, hue));
-            chosen.push(options.length ? options[0] : hue);
+            const apart = (h: number) => Math.min(...chosen.map(c => gap(h, c)));
+            const options = Object.values(COLOURS).sort((a, b) => apart(b) - apart(a) || gap(a, hue) - gap(b, hue));
+            chosen.push(options[0]);
         }
         return chosen;
     }

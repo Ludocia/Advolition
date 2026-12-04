@@ -411,6 +411,10 @@ class Game {
     useCardColours(hues) {
         this.cardColours = Cards.battleHues(hues).map(h => Game.hueToRGB(h));
     }
+    // Colours already chosen (with Cards.battleHues), one per robot in order.
+    useHues(hues) {
+        this.cardColours = hues.map(h => Game.hueToRGB(h));
+    }
     static hueToRGB(hue) {
         const s = 0.75, l = 0.62, c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs((hue / 60) % 2 - 1)), m = l - c / 2;
         const [r, g, b] = hue < 60 ? [c, x, 0] : hue < 120 ? [x, c, 0] : hue < 180 ? [0, c, x] : hue < 240 ? [0, x, c] : hue < 300 ? [x, 0, c] : [c, 0, x];
@@ -894,7 +898,8 @@ class Game {
             return null;
         let action = new Action();
         action.command = raw.command;
-        action.item = typeof raw.item === 'string' ? raw.item : '';
+        // An item can be named, or given itself (new Equip(item) works like new Equip(item.name)).
+        action.item = typeof raw.item === 'string' ? raw.item : raw.item && typeof raw.item === 'object' && typeof raw.item.name === 'string' ? raw.item.name : '';
         action.index = Number.isInteger(raw.index) && raw.index >= 0 ? raw.index : -1;
         action.message = typeof raw.message === 'string' ? raw.message.slice(0, 200) : '';
         if (action.command == 'move' || action.command == 'attack') {

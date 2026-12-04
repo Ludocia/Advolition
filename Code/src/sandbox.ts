@@ -111,7 +111,7 @@ class SandboxedBot implements Bot {
                 // below. Point at the first } that doesn't line up instead.
                 const brace = /Unexpected (token|end|identifier)/.test(message) ? SandboxedBot.misalignedBrace(code) : null;
                 if(brace && brace.line < event.lineno) {
-                    done({ message: `${String(event.message).replace(/^Uncaught /, '')} on line ${event.lineno}, probably because a } is missing just before this line: the block that starts on line ${brace.opener} doesn't seem to be closed`, line: brace.line, column: 1 });
+                    done({ message: `A } is probably missing just before this line: the block that starts on line ${brace.opener} is never closed (the browser only noticed further down)`, line: brace.line, column: 1 });
                 } else {
                     done({ message: message, line: event.lineno, column: event.colno });
                 }
@@ -167,8 +167,20 @@ class SandboxedBot implements Bot {
         return null;
     }
 
+    // A plain-words hint for a common error while a program runs, or ''.
+    static runtimeHint(error: string): string {
+        const undefinedName = error.match(/(\S+) is not defined/);
+        if (undefinedName) return `Is "${undefinedName[1]}" spelled right? Names are case-sensitive; the actions are Scan, Move, Take, Drop, Equip, Unequip, Attack and Say.`;
+        const missing = error.match(/Cannot read properties of (undefined|null) \(reading '([^']*)'\)/);
+        if (missing) return `Something on that line is ${missing[1]} (it doesn't exist), so it has no "${missing[2]}". Usually a misspelled property name further up (such as best.position instead of best.pos; the Helpers panel lists the right names), a robot or item that isn't there (check for null or undefined before using it), or a helper that found nothing.`;
+        if (/is not a function/.test(error)) return 'Check the spelling of the function or method name, and that what comes before the dot is what you think it is.';
+        return '';
+    }
+
     static withHint(message: string) {
         if(/Unexpected end of input/.test(message)) return message + ' (a closing } or ) may be missing)';
+        if(/missing \) after argument list/.test(message)) return message + ' (a ) is missing on this line, or a , between two things passed to a function: count the ( and ) on the line)';
+        if(/Invalid or unexpected token/.test(message)) return message + ' (often text in quotes that isn\'t closed, or a stray character)';
         if(/Unexpected (identifier|token)/.test(message)) return message + ' (check this line and the one above: a word may be misspelled, such as iff for if, or a } , ) or ; may be missing)';
         return message;
     }
