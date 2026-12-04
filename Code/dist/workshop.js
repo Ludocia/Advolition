@@ -298,7 +298,8 @@ new MyRobot();
             clearSlot(i);
             return;
         }
-        setSlot(i, code, slots[i].source.replace(/ \(edited\)$/, '') + ' (edited)', 'Changes applied.', 'ok', true);
+        const changed = code !== slots[i].code, edited = changed || / \(edited\)$/.test(slots[i].source);
+        setSlot(i, code, slots[i].source.replace(/ \(edited\)$/, '') + (edited ? ' (edited)' : ''), changed ? 'Changes applied.' : 'No changes to apply; checked the code again.', 'ok', true);
     }
     // Which slots hold a robot that can't battle (its code has an error, or
     // doesn't create a program).
@@ -307,7 +308,7 @@ new MyRobot();
     // for a syntax error (with its line, which is selected in the editor when
     // asked), then by loading it in a sandbox, which also catches a file that
     // doesn't end by creating the program. The code is kept either way.
-    async function checkProgram(i, showLine) {
+    async function checkProgram(i, showLine, trial = showLine) {
         const change = changes[i], code = slots[i].code;
         broken[i] = false;
         if (!code)
@@ -326,12 +327,15 @@ new MyRobot();
                 (await SandboxedBot.load(code)).stop();
                 // After Apply, play a short trial so mistakes that only show up
                 // when the code runs (a misspelled name, say) are caught here.
-                if (showLine) {
+                if (trial) {
                     const problem = await trialRun(code);
                     if (changes[i] !== change)
                         return;
                     if (problem)
-                        setStatus(i, `Applied, but in a short trial run your robot hit an error: ${problem.entry}.${problem.hint} It can still battle, but it loses every turn the error happens. The robot's log in the arena shows it too.`, 'error');
+                        setStatus(i, `${showLine ? 'Applied' : 'Loaded'}, but in a short trial run your robot hit an error: ${problem.entry}.${problem.hint} ` +
+                            (problem.entry.startsWith('Program stopped')
+                                ? 'A robot whose turn takes that long is stopped and does nothing for the rest of the battle. Look for a loop that never ends.'
+                                : 'It can still battle, but it does nothing on every turn the error happens. The robot\'s log in the arena shows it too.'), 'error');
                 }
             }
             catch (e) {
@@ -344,18 +348,34 @@ new MyRobot();
         updateBattleButton();
         updateSaveCard(i);
     }
+    // The trial run in progress, if any. Battles share the game's random
+    // numbers with it, so a battle or test waits for it to finish first (a
+    // trial running alongside a test used to change the test's maps).
+    let trial = Promise.resolve();
+    const checks = new Set(); // program checks under way (each may start a trial)
+    function trialsDone() { return Promise.all([...checks, trial].map(p => p.catch(() => null))); }
+    Workshop.trialsDone = trialsDone;
     // Plays the robot alone for 600 ticks and returns its first program error, if any.
-    async function trialRun(code) {
+    function trialRun(code) {
+        const run = trial.then(() => playTrial(code));
+        trial = run.catch(() => null);
+        return run;
+    }
+    async function playTrial(code) {
+        const state = rng.getState(); // put the random numbers back as they were afterwards
         rng.setSeed(4242);
         const game = new Game(new GaiaData(), 10000);
         try {
             game.addRobot(await SandboxedBot.load(code, 1), 'Trial', false);
             for (let tick = 0; tick < 600 && game.gameTime > 0; tick++) {
                 await game.run(false);
-                const error = (game.fullLogs[0] || []).find(line => /^Program (error|stopped)/.test(line.entry));
+                const error = (game.fullLogs[0] || []).find(line => /^Program (error|stopped)|failed: (not a valid action|unknown command)/.test(line.entry));
                 if (error) {
                     const undefinedName = error.entry.match(/(\S+) is not defined/);
-                    const hint = undefinedName ? ` Is "${undefinedName[1]}" spelled right? Names are case-sensitive; the actions are Scan, Move, Take, Drop, Equip, Unequip, Attack and Say.` : '';
+                    const missing = error.entry.match(/Cannot read properties of (undefined|null) \(reading '([^']*)'\)/);
+                    const hint = undefinedName ? ` Is "${undefinedName[1]}" spelled right? Names are case-sensitive; the actions are Scan, Move, Take, Drop, Equip, Unequip, Attack and Say.`
+                        : missing ? ` Something on that line is ${missing[1]} (it doesn't exist), so it has no "${missing[2]}". Usually a misspelled property name further up (such as best.position instead of best.pos; the Helpers panel lists the right names), or a helper that found nothing (check for null before using what it returns).`
+                            : '';
                     return { entry: error.entry, hint: hint };
                 }
             }
@@ -366,7 +386,7 @@ new MyRobot();
         }
         finally {
             game.stop();
-            rng.setSeed(Date.now());
+            rng.setState(state);
         }
     }
     // A robot that can't battle can't be saved as a card (fix it first).
@@ -418,6 +438,15 @@ new MyRobot();
         s.className = 'slot-status' + (kind ? ' ' + kind : '');
     }
     // Redraws a slot from its code.
+    // Each slot's border shows the colour its robot will have in a battle
+    // (see Cards.battleHues): a robot moves off its card colour only when an
+    // earlier slot's robot already has one too close to it.
+    function refreshHues() {
+        const filled = slots.map((s, i) => i).filter(i => slots[i].code);
+        const hues = Cards.battleHues(filled.map(i => Cards.hueOf(slots[i].code)));
+        filled.forEach((i, k) => { if (views[i])
+            views[i].root.style.setProperty('--slot-hue', `${hues[k]}`); });
+    }
     async function render(i) {
         const v = views[i], slot = slots[i];
         const filled = !!slot.code;
@@ -432,12 +461,13 @@ new MyRobot();
             v.review.hidden = true;
             v.reviewButton.textContent = 'Review code';
             v.root.style.removeProperty('--slot-hue');
+            refreshHues();
             return;
         }
         const info = Cards.describe(slot.code);
         v.name.textContent = info.name;
         v.source.textContent = slot.source;
-        v.root.style.setProperty('--slot-hue', `${Cards.hueOf(slot.code)}`);
+        refreshHues();
         showCode(v, slot.code, true); // new code replaces the editor's
         try {
             await Cards.draw(v.card, slot.code);
@@ -456,7 +486,9 @@ new MyRobot();
     // Counts changes to each slot, so a file that finishes loading after the
     // slot has changed again (another file, Clear, Apply) is ignored.
     const changes = [];
-    function setSlot(i, code, source, message, kind = 'ok', showLine = false) {
+    // `showLine` selects the line of a syntax error in the editor; `trial` plays
+    // a short trial run to catch errors that only show up when the code runs.
+    function setSlot(i, code, source, message, kind = 'ok', showLine = false, trial = showLine) {
         changes[i] = (changes[i] || 0) + 1;
         broken[i] = false;
         // A lone half of a surrogate pair can't be stored on a card (it becomes
@@ -465,10 +497,16 @@ new MyRobot();
             code = code.toWellFormed();
         slots[i] = { code, source };
         save();
+        // A card field the game doesn't know is probably misspelled (@nmae).
+        const unknown = Cards.unknownFields(code).map(u => `"@${u.field}"${u.meant ? ` (did you mean @${u.meant}?)` : ''}`);
+        if (unknown.length)
+            message += ` This code has a card field the game doesn't know: ${unknown.join(', ')}. The fields are @${Cards.FIELDS.filter(f => f !== 'color' && f !== 'author').join(', @')}.`;
         setStatus(i, message, kind);
         render(i);
         updateBattleButton();
-        checkProgram(i, showLine);
+        const check = checkProgram(i, showLine, trial);
+        checks.add(check);
+        check.finally(() => checks.delete(check));
     }
     function clearSlot(i) {
         changes[i] = (changes[i] || 0) + 1;
@@ -504,7 +542,7 @@ new MyRobot();
                 return;
             }
             const repaired = result.fixed ? ` ${result.fixed} damaged bytes were repaired.` : '';
-            setSlot(i, result.code, `Card: ${file.name}`, `Code read from the card.${repaired} Review it below before battling.`);
+            setSlot(i, result.code, `Card: ${file.name}`, `Code read from the card.${repaired} Review it below before battling.`, 'ok', false, true);
             openReview(i, true);
         }
         else {
@@ -515,7 +553,7 @@ new MyRobot();
                 setStatus(i, `${file.name} doesn't look like a robot script: it should define a class that extends Program.`, 'error');
                 return;
             }
-            setSlot(i, text, `Script: ${file.name}`, 'Script loaded.');
+            setSlot(i, text, `Script: ${file.name}`, 'Script loaded.', 'ok', false, true);
         }
     }
     /** Loads the sample robots into empty slots (needs the game to be served from a website). */

@@ -120,6 +120,18 @@ class Paper {
                 break;
         }
     }
+    // Shortens text with an ellipsis so it fits in maxWidth pixels in the given font.
+    fit(text, maxWidth, font) {
+        if (!this.ctx || !this.ctx.measureText)
+            return text;
+        this.ctx.font = font;
+        if (this.ctx.measureText(text).width <= maxWidth)
+            return text;
+        const chars = [...text];
+        while (chars.length > 1 && this.ctx.measureText(chars.join('') + '…').width > maxWidth)
+            chars.pop();
+        return chars.join('') + '…';
+    }
     drawText(x, y, text, rgb, align = 'left', font = '12px Arial', alpha = 1) {
         this.ctx.globalAlpha = alpha;
         this.ctx.font = font;

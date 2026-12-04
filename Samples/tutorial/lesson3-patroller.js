@@ -1,5 +1,6 @@
 // Lesson 3: Patroller
 //
+// @name Patroller
 // @description Tutorial lesson 3. A collector that keeps patrolling for the new items that appear all game.
 // @designer Advolition tutorial
 // @version 1.0
@@ -13,6 +14,7 @@
 //
 // The fix is to patrol: walk to the places we saw longest ago.
 // patrolTarget(myData) picks the nearest tile we haven't seen for 1,000
+// ticks or more, so the robot keeps checking where new items may be.
 //
 // Two smaller lessons:
 //   - findPath can route around other robots (avoidRobots = true), so a

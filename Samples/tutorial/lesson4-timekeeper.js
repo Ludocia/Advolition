@@ -1,5 +1,6 @@
 // Lesson 4: Timekeeper
 //
+// @name Timekeeper
 // @description Tutorial lesson 4. A patrolling collector that makes sure it's home, with its loot banked, when the game ends.
 // @designer Advolition tutorial
 // @version 1.0

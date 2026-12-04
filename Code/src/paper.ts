@@ -141,6 +141,16 @@ class Paper {
         }
     }
 
+    // Shortens text with an ellipsis so it fits in maxWidth pixels in the given font.
+    fit(text: string, maxWidth: number, font: string): string {
+        if (!this.ctx || !this.ctx.measureText) return text;
+        this.ctx.font = font;
+        if (this.ctx.measureText(text).width <= maxWidth) return text;
+        const chars = [...text];
+        while (chars.length > 1 && this.ctx.measureText(chars.join('') + '…').width > maxWidth) chars.pop();
+        return chars.join('') + '…';
+    }
+
     drawText(x: number, y: number, text: string, rgb: number[], align: CanvasTextAlign = 'left', font: string = '12px Arial', alpha: number = 1) {
         this.ctx.globalAlpha = alpha;
         this.ctx.font = font;

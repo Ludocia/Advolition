@@ -1,5 +1,6 @@
 // Lesson 1: Explorer
 //
+// @name Explorer
 // @description Tutorial lesson 1. Equips its gear, scans, and walks out to explore the dungeon.
 // @designer Advolition tutorial
 // @version 1.0

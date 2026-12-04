@@ -1,5 +1,6 @@
 // Lesson 6: Strategist
 //
+// @name Strategist
 // @description Tutorial lesson 6. Raids unlocked nests, re-locks its own pile against raiders and races for hub prizes.
 // @designer Advolition tutorial
 // @version 1.0
@@ -26,7 +27,11 @@
 // TRY THIS
 // - Turn each new play off in turn (comment it out) and battle the result
 //   against the samples on the test bench. Which one is worth the most?
-// - Change @description, @designer and the class name, then Save as card.
+// - Speed: every point of bulk (equipped gear included) adds a tick to each
+//   step. Try dropping the Blaster, or even the Armor, on your nest at the
+//   start: a lighter robot collects much more, but can't fight back. Test
+//   both against Gatherer and in a 4-robot battle; they can disagree.
+// - Give it your own @name, @description and @designer, then Save as card.
 
 class Strategist extends Program {
     constructor() {

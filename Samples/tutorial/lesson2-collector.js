@@ -1,5 +1,6 @@
 // Lesson 2: Collector
 //
+// @name Collector
 // @description Tutorial lesson 2. Explores, picks up the items it finds and banks them on its nest.
 // @designer Advolition tutorial
 // @version 1.0

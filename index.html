@@ -176,6 +176,7 @@
         <label title="Draw each robot's planned route and notes (from this.show in its program), and what it says"><input type="checkbox" id="show-plans" checked onchange="Game.showPlans = this.checked"> Show plans</label>
         <button id="logs" onclick="downloadLogs()">Download logs</button>
         <span class="bench-controls" title="Play several battles without animation and compare the robots">
+          <span class="bench-label">Test bench:</span>
           <button id="bench-run" onclick="runBenchFromControls()">Run</button>
           <select id="bench-count" aria-label="Number of test battles"><option value="10">10 battles</option><option value="25">25 battles</option><option value="50">50 battles</option></select>
           <label><input type="checkbox" id="bench-same"> Same maps</label>

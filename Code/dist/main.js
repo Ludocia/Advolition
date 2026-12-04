@@ -268,6 +268,15 @@ async function runBench(count = 10, sameMaps = false) {
             <p class="hint">${sameMaps ? `The same ${count} maps are used every time you tick "Same maps", so you can compare two versions of a robot fairly.` : 'Each battle is on a new random map.'}
             Scores swing a lot from map to map: the ± is the uncertainty of the average (one standard error), so a difference smaller than about twice that may just be luck. The map below shows the last battle.</p>`;
     };
+    // A trial run in the workshop shares the game's random numbers: let it finish first.
+    await Workshop.trialsDone();
+    if (runID != gameRunID) {
+        if (testRunID === runID) {
+            testRunID = -1;
+            updateArenaControls();
+        }
+        return;
+    }
     let played = 0;
     const stopped = () => {
         show(`Test bench: stopped after ${played} of ${count} battles`);
@@ -405,6 +414,15 @@ async function runMatchup(name, code, opponentFile) {
         empty.hidden = true;
     panel.hidden = false;
     panel.innerHTML = `<h3>Loading the opponent…</h3>`;
+    // A trial run in the workshop shares the game's random numbers: let it finish first.
+    await Workshop.trialsDone();
+    if (runID != gameRunID) {
+        if (testRunID === runID) {
+            testRunID = -1;
+            updateArenaControls();
+        }
+        return;
+    }
     let opponentCode;
     try {
         const response = await fetch(`Samples/${opponentFile}`);
@@ -430,6 +448,8 @@ async function runMatchup(name, code, opponentFile) {
     catch (e) {
         previous = null;
     }
+    if (previous && !(Array.isArray(previous.scores) && previous.scores.length === MATCHUP_GAMES))
+        previous = null; // saved by an older version
     const theirs = { scores: [], wins: 0 };
     const failures = new Map();
     const problems = new Set();
@@ -445,7 +465,7 @@ async function runMatchup(name, code, opponentFile) {
             { worth: mine.lostOnDeath, tip: 'Your robot loses the most when it is destroyed while carrying loot. Avoid fights you would lose (duel), and run home when shot: see tutorial lesson 5 (Survivor).' },
             // Raids count as a leak only for what the robot loses beyond what it raids itself.
             { worth: Math.max(0, mine.raidedFromMe - mine.raidedByMe), tip: relocks
-                    ? `${opponent} takes more from your nest than your robot takes back, even though it re-locks its items. It can only re-lock while it is home, so the locks run out while it is away. Come home before the first lock runs out (the nestUnlockIn helper says when), or bank less often and in bigger loads.`
+                    ? `${opponent} takes more from your nest than your robot takes back, even though your robot re-locks its pile. It can only re-lock while it is home, so the locks run out while it is away. Come home before the first lock runs out (the nestUnlockIn helper says when), or bank less often and in bigger loads.`
                     : `${opponent} takes more from your nest than your robot takes back. Items you bank are only safe for 1,200 ticks; picking them up and putting them down again at home restarts that. Tutorial lesson 6 shows how (the expiringItems helper), and "Defending your nest" in How to play explains it.` },
             { worth: mine.lostAway, tip: 'Your robot is often away from home when the game ends, so neither its loot nor its own worth count. Make it head home in time: tutorial lesson 4 (Timekeeper) shows how (the ticksToReach and timeForTrip helpers).' },
         ].sort((a, b) => b.worth - a.worth);
@@ -460,12 +480,17 @@ async function runMatchup(name, code, opponentFile) {
         // Before and after: did the change help?
         let compare = '';
         if (done && previous && games === MATCHUP_GAMES) {
-            const now = avg(mine.scores), nowSe = stdErr(mine.scores), diff = Math.round(now - previous.avg);
-            const noise = 2 * Math.sqrt(nowSe * nowSe + previous.se * previous.se);
+            // Battle n is on the same map both times, so compare battle by battle.
+            const before = previous.scores, diffs = mine.scores.map((score, n) => score - before[n]);
+            const better = diffs.filter(d => d > 0).length, worse = diffs.filter(d => d < 0).length;
+            const change = Math.round(avg(diffs)), sure = Math.abs(avg(diffs)) > 2 * stdErr(diffs);
+            const verdict = change === 0 ? 'No change on average.'
+                : sure ? (change > 0 ? 'That is a clear difference: your change helped.' : 'That is a clear difference: your change made it worse.')
+                    : 'That is too mixed to be sure: on other maps it could go the other way. Try another opponent too, or change one more thing and test again.';
             compare = previous.code === code
                 ? `Same code as your last test against ${opponent}, so the same result.`
-                : `Your last test against ${opponent}, before your latest changes: ${Math.round(previous.avg)} ± ${Math.round(previous.se)} with ${fmt(previous.wins)} wins. Now: ${Math.round(now)} ± ${Math.round(nowSe)} with ${fmt(mine.wins)} wins, ${diff >= 0 ? diff + ' higher' : -diff + ' lower'}. ` +
-                    (Math.abs(diff) < noise ? `That's less than ${Math.round(noise)}, so it may just be luck: the change made little difference on these maps.` : diff > 0 ? 'That is more than luck would explain: your change helped.' : 'That is more than luck would explain: your change made it worse.');
+                : `Compared with your last test against ${opponent} (before your latest changes), your robot scored ${change >= 0 ? change + ' more' : -change + ' less'} per battle on average (${Math.round(avg(before))} then, ${Math.round(avg(mine.scores))} now), ` +
+                    `with ${fmt(previous.wins)} wins then and ${fmt(mine.wins)} now. It did better in ${better} of the ${MATCHUP_GAMES} battles and worse in ${worse}. ${verdict}`;
         }
         if (games === 0) {
             panel.innerHTML = `<h3>${heading}</h3>${problemText}`;
@@ -488,7 +513,7 @@ async function runMatchup(name, code, opponentFile) {
             ${compare ? `<p class="message">${escapeHtml(compare)}</p>` : ''}
             ${advice ? `<p class="message">${escapeHtml(advice)}</p>` : ''}
             ${problemText}
-            <p class="hint">${MATCHUP_GAMES} one-on-one battles on the same maps every time, so you can compare versions of your robot fairly. Scores change a lot from map to map, so the ± shows how far each average could be off by luck: a difference smaller than about twice the ± may be luck, not your change. The map below shows the last battle.</p>`;
+            <p class="hint">${MATCHUP_GAMES} one-on-one battles on the same maps every time, so the same code always gets the same result, and a new version is compared with the last one battle by battle. Scores change a lot from map to map, and the ± shows how much: with other maps, the average could easily be off by that much. The map below shows the last battle.</p>`;
     };
     // Stopped, restarted or left mid-test: say so, rather than leave "battle n of 10…".
     const stopped = () => {
@@ -609,7 +634,7 @@ async function runMatchup(name, code, opponentFile) {
     if (mine.scores.length === MATCHUP_GAMES) {
         try {
             const saved = JSON.parse(localStorage.getItem('advolition.matchups') || '{}') || {};
-            saved[key] = { code: code, avg: avg(mine.scores), se: stdErr(mine.scores), wins: mine.wins };
+            saved[key] = { code: code, scores: mine.scores, wins: mine.wins };
             localStorage.setItem('advolition.matchups', JSON.stringify(saved));
         }
         catch (e) { /* storage unavailable: no comparison next time */ }
