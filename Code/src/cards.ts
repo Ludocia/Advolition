@@ -263,6 +263,25 @@ namespace Cards {
         return (code.match(new RegExp(`class\\s+(${id})\\s+extends\\s+Program\\b`, 'u')) || [])[1] || 'Unnamed Robot';
     }
 
+    // The card fields a robot's code can set.
+    export const FIELDS = ['name', 'description', 'designer', 'author', 'version', 'colour', 'color', 'traits'];
+
+    // Card fields in the code that aren't known (probably misspelled), each
+    // with the known field it most likely meant, if one is close.
+    export function unknownFields(code: string): { field: string, meant: string }[] {
+        const distance = (a: string, b: string) => {
+            const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+            for (let j = 1; j <= b.length; j++) d[0][j] = j;
+            for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
+                d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+            return d[a.length][b.length];
+        };
+        return Object.keys(describe(code).fields).filter(f => !FIELDS.includes(f)).map(field => {
+            const best = FIELDS.map(k => ({ k, d: distance(field, k) })).sort((x, y) => x.d - y.d)[0];
+            return { field, meant: best.d <= 2 ? best.k : '' };
+        });
+    }
+
     export function describe(code: string): RobotInfo {
         const className = robotName(code);
         const header: string[] = [];
@@ -271,12 +290,13 @@ namespace Cards {
             if (t.startsWith('//')) header.push(t.replace(/^\/\/\s*/, ''));
             else if (t) break;
         }
-        // A field's text can continue on the following comment lines, up to a blank one.
+        // A description or traits list can continue on the following comment
+        // lines, up to a blank one; the other fields are one line each.
         const fields: { [key: string]: string } = {};
         let field: string | null = null;
         for (const l of header) {
             const m = l.match(/^@(\w+)\s*(.*)$/);
-            if (m) { field = m[1].toLowerCase(); fields[field] = m[2].trim(); }
+            if (m) { field = m[1].toLowerCase(); fields[field] = m[2].trim(); if (!['description', 'traits'].includes(field)) field = null; }
             else if (field && l) fields[field] += ' ' + l;
             else field = null;
         }
@@ -338,14 +358,33 @@ namespace Cards {
 
     /**
      * The card's colour (its hue, 0-359): the one named by the code's
-     * "// @colour" field, or else one picked from the code.
+     * "// @colour" field, or else one picked from its name and designer (so
+     * it stays the same when the code is edited).
      */
     export function hueOf(code: string) {
-        const fields = describe(code).fields;
+        const info = describe(code), fields = info.fields;
         const named = (fields.colour || fields.color || "").trim().toLowerCase();
         if (Object.prototype.hasOwnProperty.call(COLOURS, named)) return COLOURS[named];
         const hues = Object.values(COLOURS);
-        return hues[hashString(code) % hues.length];
+        return hues[hashString(info.name + '|' + (fields.designer || '')) % hues.length];
+    }
+
+    /**
+     * The colours robots get in a battle, in order: each keeps its card's
+     * colour, unless it is too close to an earlier robot's; then it gets the
+     * nearest card colour that is far enough from all of them. The workshop
+     * shows the same colours, so a robot looks the same in both.
+     */
+    export function battleHues(hues: number[]): number[] {
+        const gap = (a: number, b: number) => { const d = Math.abs(a - b) % 360; return Math.min(d, 360 - d); };
+        const chosen: number[] = [];
+        for (const hue of hues) {
+            const free = (h: number) => chosen.every(c => gap(h, c) >= 30);
+            if (free(hue)) { chosen.push(hue); continue; }
+            const options = Object.values(COLOURS).filter(free).sort((a, b) => gap(a, hue) - gap(b, hue));
+            chosen.push(options.length ? options[0] : hue);
+        }
+        return chosen;
     }
 
     // An RGB colour of exactly the given luma, in the card's hue.

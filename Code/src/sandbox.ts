@@ -106,13 +106,67 @@ class SandboxedBot implements Bot {
             const timer = setTimeout(() => done({ message: 'SyntaxError', line: 0, column: 0 }), 2000);
             worker.onerror = (event) => {
                 event.preventDefault();
-                done({ message: SandboxedBot.withHint(String(event.message).replace(/^Uncaught /, '')), line: event.lineno, column: event.colno });
+                const message = SandboxedBot.withHint(String(event.message).replace(/^Uncaught /, ''));
+                // A missing } is reported where the parser gives up, often far
+                // below. Point at the first } that doesn't line up instead.
+                const brace = /Unexpected (token|end|identifier)/.test(message) ? SandboxedBot.misalignedBrace(code) : null;
+                if(brace && brace.line < event.lineno) {
+                    done({ message: `${String(event.message).replace(/^Uncaught /, '')} on line ${event.lineno}, probably because a } is missing just before this line: the block that starts on line ${brace.opener} doesn't seem to be closed`, line: brace.line, column: 1 });
+                } else {
+                    done({ message: message, line: event.lineno, column: event.colno });
+                }
             };
         });
     }
 
     // Parser messages such as "Unexpected end of input" don't say what's wrong,
     // and the usual cause is a bracket that was opened and never closed.
+    // Where a } is probably missing, judging by indentation: the first line of
+    // code that isn't indented inside the block it is in, or the first } that
+    // doesn't line up with the line that opened its block. Returns that line
+    // and the line that opened the unclosed block. Strings and comments are
+    // skipped.
+    static misalignedBrace(code: string): { line: number, opener: number } | null {
+        const lines = code.split('\n');
+        const stack: { indent: number, line: number }[] = [];
+        let inBlockComment = false;
+        let continues = false, statementIndent = 0;   // a statement split over several lines
+        for(let n = 0; n < lines.length; n++) {
+            const raw = lines[n];
+            const ownIndent = raw.length - raw.trimStart().length;
+            if(!continues) statementIndent = ownIndent;
+            const indent = statementIndent;
+            let quote = '';
+            const start = raw.trimStart();
+            let startsWithBrace = !inBlockComment && start.startsWith('}');
+            const top = stack[stack.length - 1];
+            if(!inBlockComment && !continues && top && start && !/^(\/\/|\/\*|\*|[}\])])/.test(start) && indent <= top.indent)
+                return { line: n + 1, opener: top.line };
+            for(let k = 0; k < raw.length; k++) {
+                const c = raw[k], next = raw[k + 1];
+                if(inBlockComment) { if(c === '*' && next === '/') { inBlockComment = false; k++; } continue; }
+                if(quote) { if(c === '\\') k++; else if(c === quote) quote = ''; continue; }
+                if(c === '/' && next === '/') break;
+                if(c === '/' && next === '*') { inBlockComment = true; k++; continue; }
+                if(c === '"' || c === "'" || c === '`') { quote = c; continue; }
+                if(c === '{') stack.push({ indent, line: n + 1 });
+                else if(c === '}') {
+                    const open = stack.pop();
+                    if(open && startsWithBrace && k === ownIndent && open.indent !== ownIndent) {
+                        // Find the earlier opener this } really lines up with.
+                        const match = [...stack].reverse().find(o => o.indent === indent);
+                        return { line: n + 1, opener: match ? match.line : open.line };
+                    }
+                }
+                startsWithBrace = false;
+            }
+            // The statement goes on if this line ends with an operator, comma or open bracket.
+            const code = raw.replace(/\/\/.*$/, '').trimEnd();
+            if(code && !inBlockComment) continues = /(&&|\|\||[(,+\-*/?:=\[!<>])$/.test(code);
+        }
+        return null;
+    }
+
     static withHint(message: string) {
         if(/Unexpected end of input/.test(message)) return message + ' (a closing } or ) may be missing)';
         if(/Unexpected (identifier|token)/.test(message)) return message + ' (check this line and the one above: a word may be misspelled, such as iff for if, or a } , ) or ; may be missing)';

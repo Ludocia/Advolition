@@ -1,4 +1,14 @@
 # Advolition
+## Quick start
+Advolition is a game about robots that explore a dungeon, collect treasure and bring it home, each run by a short program. You don't need to code to watch. To make a robot of your own, you only need to change a number at first.
+
+1. **Watch a battle.** On the home page, press **Watch a battle**: four sample robots explore the dungeon. Each is a numbered dot in its own colour; its nest (home) is the square outline of the same colour. The scoreboard says who's winning, and the feed lists every kill and raid. With **Show plans** ticked, a dotted line shows where each robot is heading.
+2. **Load a lesson.** In **the workshop**, pick **Tutorial lessons → 1. Explorer**. Its code opens below the slot, with notes at the top explaining what it does and a **TRY THIS** list.
+3. **Change one thing.** Do a TRY THIS: change a number in the code, press **Apply changes**, then pick an opponent from **Test against…** on the slot. Test against plays 10 battles on the same maps every time, so you can see whether your change helped. Do it before and after your change: the second time, it compares the two results for you and says in how many of the 10 battles it did better, and whether the change clearly helped.
+4. **Make it yours.** Work through the lessons (each adds one idea), or press **New robot** for a complete robot to change. Rename it (change the `// @name` line), then **Save as card** to keep and share it.
+
+If something goes wrong, the message above the code says which line, and the robot's log under the arena says what it tried and why it failed.
+
 ## Overview
 Advolition is a roguelike game in which 1-4 players program robots that compete to explore a randomly generated dungeon, collect items, and bring their wealth home.
 
@@ -7,16 +17,6 @@ Robots are programmed by writing a JavaScript class. The game engine runs that c
 Every robot starts out the same. What sets them apart are their programs and the items they find and equip in the dungeon.
 
 You can play the most recent version of the game at https://darozak.github.io/Advolition/
-
-## Quick start
-You don't need to code to watch. To make a robot of your own, you only need to change a number at first.
-
-1. **Watch a battle.** On the home page, press **Watch a battle**: four sample robots explore the dungeon. Each is a numbered dot in its own colour; its nest (home) is the square outline of the same colour. The scoreboard says who's winning, and the feed lists every kill and raid. With **Show plans** ticked, a dotted line shows where each robot is heading.
-2. **Load a lesson.** In **the workshop**, pick **Tutorial lessons → 1. Explorer**. Its code opens below the slot, with notes at the top explaining what it does and a **TRY THIS** list.
-3. **Change one thing.** Do a TRY THIS: change a number in the code, press **Apply changes**, then pick an opponent from **Test against…** on the slot. Test against plays 10 battles on the same maps every time, so you can see whether your change helped. Do it before and after your change: the second time, it compares the two results for you and says whether the difference is more than luck.
-4. **Make it yours.** Work through the lessons (each adds one idea), or press **New robot** for a complete robot to change. Rename it, then **Save as card** to keep and share it.
-
-If something goes wrong, the message above the code says which line, and the robot's log under the arena says what it tried and why it failed.
 
 ## Glossary
 - **Tick:** the game's clock. A game lasts 10,000 ticks. Every action takes some ticks: a step takes about (bulk + 1) ticks.
@@ -41,7 +41,7 @@ The game has three screens: the home page, **the workshop** and **the arena**. *
 - **Review code:** read and edit the robot's code. When you load a card, its code opens for review automatically, so you can see what you're about to run. Press **Apply changes** to use your edits; any edits you haven't applied are applied when you start a battle. Apply also plays a short trial run of the robot on its own, and says so if its code hits an error while running (such as a misspelled name), with the line.
 - **Save as card:** save the robot as a card image to share (see "Robot cards" below).
 - **Save script:** save the robot's code as a `.js` file.
-- **Test against:** pick a sample robot to play 10 one-on-one battles against it (on the same maps every time, so you can compare versions of your robot). The arena then shows the wins and average scores, and where your robot's points went: worth it dropped when destroyed, worth raided from its nest, games it ended away from home (losing its loot and its own worth), time it spent stuck in one spot away from home, its most common failed actions, and program errors per game with the first error message. A tip at the end points to the biggest leak and where to learn how to fix it. When you've tested the same robot (by name) against the same opponent before, it also compares the result with your last test, and says whether the difference is bigger than luck would explain. Stopping the battle, restarting it or leaving the arena ends the test, and the heading says how many battles it got through.
+- **Test against:** pick a sample robot to play 10 one-on-one battles against it (on the same maps every time, so you can compare versions of your robot). The arena then shows the wins and average scores, and where your robot's points went: worth it dropped when destroyed, worth raided from its nest, games it ended away from home (losing its loot and its own worth), time it spent stuck in one spot away from home, its most common failed actions, and program errors per game with the first error message. A tip at the end points to the biggest leak and where to learn how to fix it. The same code always gets the same result. When you've tested the same robot (by name) against the same opponent before, it compares the result with your last test battle by battle (each battle is on the same map both times): how many battles went better and how many worse, and whether the change clearly helped or is too mixed to be sure. Stopping the battle, restarting it or leaving the arena ends the test, and the heading says how many battles it got through.
 - **Clear:** empty the slot.
 
 **Tutorial lessons** loads one of six tutorial robots into an empty slot, with its code open (see "Tutorial" below).
@@ -53,7 +53,7 @@ The game has three screens: the home page, **the workshop** and **the arena**. *
 When you're ready, press **Start battle**. **The arena** then runs the battle with every loaded robot:
 - **Restart battle** starts a new battle with the same robots, and **Stop** ends it.
 - **Pause** and **Speed** (1x to 20x, or Max: as fast as your computer can go) control playback. **Skip to next event** plays on quickly to the next kill, raid, big bank or hub prize, even while paused.
-- **Colours.** Each robot keeps its card's colour in the arena (unless two robots' colours are too close to tell apart; then the arena uses red, blue, green and yellow).
+- **Colours.** Each robot keeps its card's colour in the arena. If two robots' colours are too close to tell apart, the later one gets the nearest colour that stands out; the workshop slots show the same colours as the arena.
 - **Show plans** (ticked at first) draws what robots are thinking: the route each robot plans to take, as a dotted line in its colour ending in a ring, with a note above the robot. A robot's program chooses what to show with `this.show(target, note)` (see "Showing your robot's plan"). For a few hundred ticks after a robot uses `Say`, what it said appears above it too.
 - **Download logs** saves every robot's full log from the current or last battle as a text file.
 - **Run** (the test bench) plays 10, 25 or 50 full battles without animating them, then shows each robot's wins, average score (± its uncertainty), score range, kills, deaths and program errors. One battle is mostly luck (the map and where the nests are), so use this to tell whether a change really made your robot better. Tick **Same maps** to use the same set of maps every time, so you can compare two versions of a robot fairly. The arena then shows the last battle's final screen.
@@ -66,7 +66,7 @@ In the arena, the top of the screen is the spectator view:
 - **A feed of the latest kills, raids, big banks and hub prizes**, and the first error of any robot whose program fails while running, newest first, each with the tick it happened, and with both robots' names in their colours. A raid is a robot taking valuable items from another robot's nest; several items taken in a row are combined into one line. A big bank is a robot putting down treasure, or 50 or more worth, on its own nest, such as "Pirate banked a Dragon Egg (+180)" (items it just picked up from that nest don't count again). On the map, a raided nest flashes in the raider's colour with the worth taken, and a nest flashes in its owner's colour with the worth banked. A padlock on a nest means items on it are still locked (only their owner can take them), and a large ✕ outlined in black marks where a robot was destroyed, in the colour of the robot that destroyed it, with the bounty earned (such as "+50") beneath it; it fades over 800 ticks. When a hub prize is due within 1,000 ticks, a gold ring around the hub counts down to it. These events are also marked along the bottom of the worth chart: a ✕ for a kill, a short line for a raid, a dot for a big bank and a gold ◆ for a hub prize.
 - **All kills, raids and big banks**, under the arena, lists every one since the start of the battle.
 
-Below that, each robot has its own panel. At the top it says what the robot is doing (its plan note if it shows one, otherwise its latest action) and where it is (at home, out and how far from home, or on its way back), then its score, what it has banked and is carrying, its load and speed (ticks per step), and its armor, weapons and shields. Under that are its event log, a map of what it has scanned (the robot only knows what's on this map), its inventory, and any items on the ground beneath it.
+Below that, each robot has its own panel. At the top it says what the robot is doing (its plan note if it shows one, otherwise its latest action, or a red ⚠ with the error while its program is failing; the scoreboard then says "Program failing") and where it is (at home, out and how far from home, or on its way back), then its score, what it has banked and is carrying, its load and speed (ticks per step), and its armor, weapons and shields. Under that are its event log, a map of what it has scanned (the robot only knows what's on this map), its inventory, and any items on the ground beneath it.
 
 Seven sample robots are included, as scripts and as cards, each with a different style of play:
 - **Gatherer** ([script](Samples/gatherer.js), [card](Samples/cards/Gatherer-v1.3.png)) explores, collects items, banks them on its nest, fights back when shot, and heads home before time runs out. It also takes unlocked items from other robots' nests (raids), and patrols for new items once it has explored everything. It's commented step by step, so it's a good starting point for your own robot.
@@ -86,7 +86,7 @@ A card has two sides, saved side by side in one image.
 
 The **front** shows:
 - the robot's name (its `Program` class);
-- a robot picture generated from its name and designer, so every robot looks different and keeps its picture when its code changes, in the colour of its `@colour` field (or one picked from its code);
+- a robot picture generated from its name and designer, so every robot looks different and keeps its picture when its code changes, in the colour of its `@colour` field (or one picked from its name and designer, so it doesn't change when you edit the code);
 - trait badges: the ones in its `@traits` field, or else ones guessed from its code (such as Raider, Hunter, Guard, Treasure Seeker, Evasive, Retaliator, Collector);
 - a description;
 - the card ID and how much of the card the code uses.
@@ -106,7 +106,7 @@ Share the image file itself where you can: sites that shrink images a lot or re-
 // @traits Raider, Collector
 //
 ```
-`@name` is the robot's name in battles and on its card (up to 30 characters); without it, the name is the class name (`class Rusty extends Program`). `@traits` sets the badges on the card (up to six, separated by commas); without it, they're guessed from the code. `@colour` picks the card's colour: one of red, vermilion, orange, gold, lime, green, teal, cyan, sky, blue, indigo, violet, magenta or pink. Without it, a colour is picked from the code. Leave a blank comment line (`//`) after the fields. Without them, the card shows the first comment line and any numbered list in the comment block.
+`@name` is the robot's name in battles and on its card (up to 30 characters); without it, the name is the class name (`class Rusty extends Program`). `@traits` sets the badges on the card (up to six, separated by commas); without it, they're guessed from the code. `@colour` picks the card's colour: one of red, vermilion, orange, gold, lime, green, teal, cyan, sky, blue, indigo, violet, magenta or pink. Without it, a colour is picked from the name and designer. `@name`, `@version`, `@designer` and `@colour` are one line each; `@description` and `@traits` can go on over the following comment lines. A field the game doesn't know (such as a misspelled `@nmae`) is pointed out when you load or apply the code. Leave a blank comment line (`//`) after the fields. Without them, the card shows the first comment line and any numbered list in the comment block.
 
 
 
@@ -118,7 +118,7 @@ Each game builds a new 25×25 dungeon of rooms and corridors, **a quarter at a t
 - Inside each quarter, a short passage is dug between two open spots that are far apart by walking, so every quarter has at least one loop: there's more than one way around.
 - A corridor across each middle line joins every quarter to its two neighbours, and a small **hub** room in the middle of the map is joined to every quarter, so the whole dungeon is connected, with several loops.
 - Each quarter is made separately, so seeing your own quarter tells you nothing about the others.
-- **Hub prizes:** in the second half of the game (every 500 ticks from tick 5,000 to 9,500), a small treasure appears on the middle tile of the hub, (12, 12), and the feed announces it. The hub is about the same distance from every nest, so every robot has an equal chance to race for it. Each prize is worth about as much as an ordinary item (roughly 25 to 40), so it pays to keep moving and visit the hub, but no single prize decides the game.
+- **Hub prizes:** in the second half of the game (every 500 ticks from tick 5,000 to 9,500), a small treasure appears on the middle tile of the hub, (12, 12), and the feed announces it. The hub is about the same distance from every nest, so every robot has an equal chance to race for it. Each prize is worth about as much as an ordinary item (roughly 18 to 40, more the later it appears), so it pays to keep moving and visit the hub, but no single prize decides the game.
 - Nests are out of each other's line of sight, at least 12 steps apart, and evenly spaced: each nest's average walking distance to the others, and its distance to the hub, are within 4 steps of every other nest's.
 
 (In the rare case that no good dungeon turns up this way, the game uses an ordinary one.) Every grid space is one of these tiles:
@@ -184,7 +184,7 @@ A robot's stats are its base stats plus the stats of all its equipped items. Wor
 | Ancient AI Core | 70 | 1 |
 | Dragon Egg | 90 | 6 |
 
-**New items keep appearing** all game, one every 500 ticks, and they're worth more the later they appear: an item's worth (in the table) is multiplied by 1 + 2 × the fraction of the game gone, so items appearing near the end are worth almost three times as much. Later items are also more often treasure (from 10% of new items at the start to 60% at the end), and later treasure is more often one of the valuable kinds (early on, every kind is equally likely). Treasure is marked with a gold diamond on the spectator map, and its data has `isTreasure: true`.
+**New items keep appearing** all game (on the usual quarter dungeon, in sets of four every 2,000 ticks; on an ordinary dungeon, one every 500 ticks: see "The dungeon"), and they're worth more the later they appear: an item's worth (in the table) is multiplied by 1 + 2 × the fraction of the game gone, so items appearing near the end are worth almost three times as much. Later items are also more often treasure (from 10% of new items at the start to 60% at the end), and later treasure is more often one of the valuable kinds (early on, every kind is equally likely). Treasure is marked with a gold diamond on the spectator map, and its data has `isTreasure: true`.
 
 Every robot starts with a Blaster, a Scanner and Armor. The other items are only found in the dungeon.
 
@@ -427,7 +427,7 @@ If you call a helper with the wrong kind of argument, it throws an error that sa
 - **Download logs** saves every robot's complete log for the game as a text file. If your robot calls `this.show`, its notes are in there too, as `Plan:` lines each time the note changes, so you can read back what it meant to do.
 - **One clock.** Everything on screen and in the downloaded logs shows ticks counted up from the start of the game. Only the "Time left" label at the top counts down. (In your program, `gameTime` and the times in your own log still count down.)
 - **Failed actions are logged** too, for example `Take failed: no Railgun here`, so a robot stuck retrying something shows it in its log.
-- **Errors show their line.** Pressing **Apply changes** (or loading a script) checks the code and points to the line of any syntax error, selecting it in the editor. Errors your program throws while running are logged with their line number, such as `Program error on line 42: Cannot read properties of null (reading 'pos')`.
+- **Errors show their line.** Pressing **Apply changes** (or loading a script or card) checks the code and points to the line of any syntax error, selecting it in the editor. For a missing `}`, which the browser only notices far below, it points to the first `}` that doesn't line up with the block it closes. Then a short trial run catches errors that only happen while the code runs, and actions the game can't use. Errors your program throws while running are logged with their line number, such as `Program error on line 42: Cannot read properties of null (reading 'pos')`.
 - **`lastAction`**, in your own `myData.robots[myData.myID]`, tells your program how its last action turned out. For example: `{ command: 'take', status: 'failed', reason: 'inventory full' }`. Failed actions and invalid return values show up here too, so check it when your robot seems stuck.
   Possible failure reasons:
 
@@ -441,7 +441,7 @@ If you call a helper with the wrong kind of argument, it throws an error that sa
   | `equip` | `<item> is already equipped` |
   | `unequip` | `<item> isn't equipped` |
   | `say` | `nothing to say` (the message isn't text, or is empty) |
-  | any | `unknown command "<command>"`, `not a valid action`, or the error message if `run` threw an error |
+  | any | `unknown command "<command>"`, `not a valid action: <why>` (such as `Move takes one position…`), or the error message if `run` threw an error |
 - **`lastHit`** tells you who last shot you, and from where if they were within your scan range.
 - **`console.log`** works inside your program. Its output appears in the browser's developer console (usually opened with F12).
 
@@ -517,6 +517,10 @@ Arrays indexed by element use 0 = Kinetic, 1 = Thermal, 2 = ElectroMagnetic.
 ## What changed for robot programs
 Rule changes sometimes change the data your program gets. Robots saved as cards keep their old code, so check this list if a robot that used to work starts logging program errors.
 
+- **Test against gives the same result for the same code.** A trial run in the workshop used to run alongside the first test battle and change its random numbers. Results from before this change may differ a little.
+- **`lastAction.reason` for an action the game can't use** is now `not a valid action: ` followed by why, so compare with `startsWith('not a valid action')`.
+- **Colours.** A robot without `@colour` gets a colour from its name and designer instead of its whole code, so it may look different from before, but no longer changes when you edit it.
+
 - **`// @name`** in a robot's code sets the name it uses in battles and on its card, so you can rename a robot without renaming its class (see "Robot cards").
 - **A failed Take on a destroyed robot's nest tells your robot the owner is destroyed**, so `canTake` (and `findItems`) say no there until you see the owner again, instead of the robot trying again and again.
 - **`findItems` and `bestItem` check their options.** A misspelled option name (such as `minWorthPerBluk`), or a value of the wrong kind (such as `minWorthPerBulk: '5'`), is now an error that says so, instead of being quietly ignored.
@@ -529,7 +533,7 @@ Rule changes sometimes change the data your program gets. Robots saved as cards 
 - **A scan with no Scanner equipped fails** with `no Scanner equipped` (it used to see only your own tile), and **an attack at your own tile fails** with `can't attack your own tile`. Like other failed actions, they take no time, and the program is called again on the next tick.
 - **`this.show(target, note)`** draws your robot's planned route and a note in the arena (see "Showing your robot's plan").
 - **Helpers.** Programs can now call built-in helpers for routes, exploring, choosing items, fighting and timing (see "Helpers"), and `myData.rules` gives the game's settings and schedule. A program that defines its own function or class with the same name as a helper (such as `Memory` or `canTake`) still works: its own version is used.
-- **Hub prizes.** Every 500 ticks from tick 5,000 to 9,500, a treasure (one of the three most valuable kinds, but worth only about 25 to 40, a little more the later it appears) is put on the middle tile of the hub, (12, 12). It's an ordinary item: scan the hub to see it and `Take` it there.
+- **Hub prizes.** Every 500 ticks from tick 5,000 to 9,500, a treasure (one of the three most valuable kinds, but worth only about 18 to 40, more the later it appears) is put on the middle tile of the hub, (12, 12). It's an ordinary item: scan the hub to see it and `Take` it there.
 - **Items lost on death are logged as lost.** A destroyed robot's log now says `Loses its <item> (destroyed)` for each item it had, instead of `drops its`, and a voluntary drop is logged as `Drops its <item>`.
 - **Longer lock.** Freshly banked items are now locked for 1,200 ticks (it was 600).
 - **No bounty on a robot's own nest.** Destroying a robot standing on its own nest earns no bounty, since everything it carried stays on its pile.

@@ -200,7 +200,9 @@ namespace Reference {
             }
             const item = el('div', 'reference-entry');
             item.dataset.group = entry.group;
-            item.dataset.search = `${entry.name} ${entry.use} ${entry.about} ${entry.group} ${entry.example} ${entry.keys || ''}`.toLowerCase();
+            const text = `${entry.name} ${entry.use} ${entry.about} ${entry.group} ${entry.example} ${entry.keys || ''}`;
+            // camelCase names split into words too, so "unlock" finds nestUnlockIn.
+            item.dataset.search = `${text} ${text.replace(/([a-z])([A-Z])/g, '$1 $2')}`.toLowerCase();
             const use = el('code', 'reference-use', entry.use);
             const about = el('p', '', entry.about);
             const example = el('pre', 'reference-example', entry.example);
@@ -211,15 +213,22 @@ namespace Reference {
             list.append(item);
         }
 
+        const none = el('p', 'reference-none', '');
+        none.hidden = true;
+        list.append(none);
         search.oninput = () => {
-            const words = search.value.toLowerCase().split(/\s+/).filter(w => w);
+            // Each word must start a word in the entry ("ion" finds Ion Gun, not "position").
+            const words = search.value.toLowerCase().split(/\s+/).filter(w => w)
+                .map(w => new RegExp('(^|[^a-z0-9])' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
             const shownGroups = new Set<string>();
             list.querySelectorAll<HTMLElement>('.reference-entry').forEach(item => {
-                const show = words.every(w => item.dataset.search!.includes(w));
+                const show = words.every(w => w.test(item.dataset.search!));
                 item.hidden = !show;
                 if (show) shownGroups.add(item.dataset.group!);
             });
             list.querySelectorAll<HTMLElement>('.reference-group').forEach(h => h.hidden = !shownGroups.has(h.dataset.group!));
+            none.hidden = shownGroups.size > 0;
+            none.textContent = `Nothing matches "${search.value.trim()}". Try a shorter word, such as "item", "home", "path", "fight" or "time".`;
         };
         root.addEventListener('keydown', (e) => { if (e.key === 'Escape') toggle(false); });
 

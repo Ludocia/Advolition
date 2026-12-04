@@ -1,5 +1,6 @@
 // Lesson 5: Survivor
 //
+// @name Survivor
 // @description Tutorial lesson 5. A careful collector that fights back only when it would win, and otherwise runs home.
 // @designer Advolition tutorial
 // @version 1.0

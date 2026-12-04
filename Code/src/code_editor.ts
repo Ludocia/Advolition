@@ -86,7 +86,7 @@ namespace CodeEditor {
             last = TOKENS.lastIndex;
             if (m[1]) {
                 // Comments, with the card's @fields picked out. They don't change `before`.
-                html += `<span class="tok-comment">${escape(m[1]).replace(/@(description|designer|version)\b/g, '<span class="tok-tag">@$1</span>')}</span>`;
+                html += `<span class="tok-comment">${escape(m[1]).replace(/@(name|description|designer|author|version|colou?r|traits)\b/g, '<span class="tok-tag">@$1</span>')}</span>`;
             } else if (m[5]) {
                 if (startsRegex(before)) {
                     html += span('regex', m[5]);

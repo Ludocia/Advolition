@@ -13,7 +13,14 @@ class Game {
     static robotColours = [[235, 87, 87], [86, 156, 255], [96, 205, 110], [240, 200, 60]];
     kills = [];
     deaths = [];
-    errorInFeed = new Set(); // robots whose first program error is in the feed
+    errorInFeed = new Set();
+    lastError = []; // each robot's latest program error
+    // Whether a robot's program failed in the last 300 ticks (shown in its panel and the scoreboard).
+    failingNow(robotID) {
+        // A program that was stopped (it took too long) stays stopped for the rest of the game.
+        const e = this.lastError[robotID];
+        return e && (e.entry.startsWith('Program stopped') || e.time - this.gameTime < 300) ? e : undefined;
+    } // robots whose first program error is in the feed
     events_feed = []; // every kill and raid, oldest first
     flashes = []; // raids, shown on the map
     shots = [];
@@ -107,6 +114,7 @@ class Game {
                         if (robot.logEntry[robot.logEntry.length - 1] != entry)
                             console.error(`${robot.name}: ${errorText}`);
                         this.appendToLog(robot, this.gameTime, entry);
+                        this.lastError[i] = { time: this.gameTime, entry: entry };
                         // The first error of each robot also goes in the feed, so it is
                         // seen even when nobody is reading that robot's log.
                         if (!this.errorInFeed.has(i)) {
@@ -123,7 +131,7 @@ class Game {
                         this.setActionResult(i, '', result.error, false); // already logged as a program error
                     }
                     else if (!action) {
-                        this.setActionResult(i, '', 'not a valid action');
+                        this.setActionResult(i, '', `not a valid action: ${this.whyInvalid(result.action)}`);
                     }
                     if (action) {
                         switch (action.command) {
@@ -256,20 +264,22 @@ class Game {
             let centerTextFrame = leftDisplayFrame + 120;
             let topTextFrame = topDisplayFrame + 10;
             // The robot's name, in its colour.
-            this.paper.drawText(leftDisplayFrame + 10, topTextFrame, this.arena.robots[robotID].name, this.colourOf(robotID), 'left', 'bold 14px Arial');
+            this.paper.drawText(leftDisplayFrame + 10, topTextFrame, this.paper.fit(this.arena.robots[robotID].name, attributeDisplayWidth - 20, 'bold 14px Arial'), this.colourOf(robotID), 'left', 'bold 14px Arial');
             topTextFrame += lineSpacing;
             // What it's doing, in words: its plan note (from this.show), or else its latest action.
             const robot = this.arena.robots[robotID];
             const plan = this.plans[robotID];
+            const failing = this.failingNow(robotID);
             const doing = !robot.isAlive ? 'Destroyed'
-                : plan && plan.note ? `Plan: ${plan.note}`
-                    : robot.logEntry.length ? robot.logEntry[robot.logEntry.length - 1] : 'Starting up';
+                : failing ? `⚠ ${failing.entry.replace(/^Program error on line (\d+): /, 'Error, line $1: ').replace(/^Program error: /, 'Error: ')}`
+                    : plan && plan.note ? `Plan: ${plan.note}`
+                        : robot.logEntry.length ? robot.logEntry[robot.logEntry.length - 1] : 'Starting up';
             const fit = (text) => text.length > 30 ? text.slice(0, 29) + '…' : text;
-            this.paper.drawText(leftDisplayFrame + 10, topTextFrame, fit(doing), [220, 220, 220], 'left', '12px Arial');
+            this.paper.drawText(leftDisplayFrame + 10, topTextFrame, fit(doing), failing && robot.isAlive ? [255, 120, 120] : [220, 220, 220], 'left', '12px Arial');
             topTextFrame += lineSpacing;
             const atHome = robot.isAlive && robot.pos.x == robot.nest.x && robot.pos.y == robot.nest.y;
             const where = !robot.isAlive ? `Back in ${Math.max(0, this.gameTime - (robot.deathTime - this.world.respawnDelay))} ticks`
-                : atHome ? 'At home' : `Out, ${Math.max(Math.abs(robot.pos.x - robot.nest.x), Math.abs(robot.pos.y - robot.nest.y))} tiles from home`;
+                : atHome ? 'At home' : ((d) => `Out, ${d} ${d === 1 ? 'tile' : 'tiles'} from home`)(Math.max(Math.abs(robot.pos.x - robot.nest.x), Math.abs(robot.pos.y - robot.nest.y)));
             this.paper.drawText(leftDisplayFrame + 10, topTextFrame, where, statRGB, 'left', '12px Arial');
             topTextFrame += lineSpacing;
             topTextFrame += lineSpacing * 0.5;
@@ -279,7 +289,7 @@ class Game {
             topTextFrame = this.paper.showStatus(centerTextFrame, topTextFrame, 'Bounty earned', this.arena.bounty[robotID] || 0, statRGB, false);
             topTextFrame += lineSpacing * 0.5;
             topTextFrame = this.paper.showStatus(centerTextFrame, topTextFrame, 'Load (bulk)', robot.stats.bulk, statRGB, true);
-            topTextFrame = this.paper.showStatus(centerTextFrame, topTextFrame, 'Ticks per step', robot.stats.getActionTime(), statRGB, true);
+            topTextFrame = this.paper.showStatus(centerTextFrame, topTextFrame, 'Ticks per step', robot.stats.getActionTime() + 1, statRGB, true);
             topTextFrame = this.paper.showStatus(centerTextFrame, topTextFrame, 'Scan range', robot.stats.scanRange, statRGB, true);
             topTextFrame += lineSpacing * 0.5;
             const sum = (values) => values.reduce((a, b) => a + b, 0);
@@ -406,9 +416,7 @@ class Game {
     // to tell apart keep the standard colours instead.
     cardColours = [];
     useCardColours(hues) {
-        const gap = (a, b) => { const d = Math.abs(a - b) % 360; return Math.min(d, 360 - d); };
-        const distinct = hues.every((h, i) => hues.every((g, j) => i === j || gap(h, g) >= 35));
-        this.cardColours = distinct ? hues.map(h => Game.hueToRGB(h)) : [];
+        this.cardColours = Cards.battleHues(hues).map(h => Game.hueToRGB(h));
     }
     static hueToRGB(hue) {
         const s = 0.75, l = 0.62, c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs((hue / 60) % 2 - 1)), m = l - c / 2;
@@ -733,12 +741,13 @@ class Game {
             const atNest = robot.isAlive && robot.pos.x == robot.nest.x && robot.pos.y == robot.nest.y;
             const status = !robot.isAlive ? `Destroyed (back in ${Math.max(0, this.gameTime - (robot.deathTime - this.world.respawnDelay))})`
                 : this.isProtected(robot) ? `Protected (${this.gameTime - robot.protectedUntil})`
-                    : atNest ? 'At its nest' : 'Out exploring';
+                    : this.failingNow(i) ? (this.failingNow(i)?.entry.startsWith('Program stopped') ? 'Program stopped' : 'Program failing')
+                        : atNest ? 'At its nest' : 'Out exploring';
             this.paper.drawRobotDot(boardLeft + 8, row - 5, 8, this.colourOf(i), `${i + 1}`);
-            this.paper.drawText(boardLeft + 22, row, robot.name, this.colourOf(i), 'left', 'bold 14px Arial');
+            this.paper.drawText(boardLeft + 22, row, this.paper.fit(robot.name, 140, 'bold 14px Arial'), this.colourOf(i), 'left', 'bold 14px Arial');
             const values = [this.arena.getScore(i), this.bankedWorth(i), this.carriedWorth(i), this.kills[i], this.deaths[i]];
             values.forEach((value, k) => this.paper.drawText(boardLeft + columns[k + 1][1], row, `${value}`, [220, 220, 220], 'right', '14px Arial'));
-            this.paper.drawText(boardLeft + 510, row, this.world.respawnDelay > 0 || robot.isAlive ? status : 'Destroyed', robot.isAlive ? [180, 180, 180] : [235, 87, 87], 'left', '13px Arial');
+            this.paper.drawText(boardLeft + 510, row, this.world.respawnDelay > 0 || robot.isAlive ? status : 'Destroyed', robot.isAlive && !this.failingNow(i) ? [180, 180, 180] : [235, 87, 87], 'left', '13px Arial');
         });
         this.paper.drawText(boardLeft, top + 150, 'Score = items on the nest, plus the robot\'s own worth while it is home.', [120, 120, 120], 'left', '11px Arial');
         // Score over time.
@@ -860,6 +869,19 @@ class Game {
      * Turns whatever a program returned into a safe action, or null. Programs
      * run in a sandbox, so their actions arrive as plain data and can't be trusted.
      */
+    // Why checkAction turned down what a program returned, in words.
+    whyInvalid(raw) {
+        if (raw === undefined || raw === null)
+            return 'run returned nothing (return an action, such as new Scan())';
+        if (typeof raw !== 'object')
+            return `run returned ${typeof raw === 'string' ? 'text' : 'a ' + typeof raw}, not an action such as new Scan()`;
+        if (typeof raw.command !== 'string')
+            return 'run returned an object that isn\'t an action (use new Move(...), new Scan() and so on)';
+        const name = raw.command.charAt(0).toUpperCase() + raw.command.slice(1);
+        if (typeof raw.target === 'number')
+            return `${name} takes one position, such as new ${name}({ x: 3, y: 4 }), not separate numbers`;
+        return `${name} needs a position with numbers x and y, such as new ${name}({ x: 3, y: 4 }) or new ${name}(item.pos)`;
+    }
     checkAction(robotID, raw) {
         if (!raw || typeof raw !== 'object' || typeof raw.command !== 'string')
             return null;

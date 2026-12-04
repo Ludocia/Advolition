@@ -200,6 +200,7 @@ select { font: inherit; background: var(--panel-2); color: var(--text); border: 
 .feed .tick { display: inline-block; min-width: 3.5em; color: var(--muted); font-variant-numeric: tabular-nums; }
 .bench-controls { display: inline-flex; gap: 6px; align-items: center; padding-left: 8px; border-left: 1px solid var(--line); }
 .bench-controls label { color: var(--muted); display: inline-flex; gap: 4px; align-items: center; }
+.bench-label { color: var(--muted); font-size: 0.9em; }
 #canvas { display: block; width: 100%; height: auto; background: #000; border-radius: 8px; }
 .arena-scroll-hint { display: none; }
 
@@ -242,3 +243,4 @@ select { font: inherit; background: var(--panel-2); color: var(--text); border: 
 .bench h4 { margin: 16px 0 6px; font-size: 15px; }
 .bench table.leaks td.hint { white-space: normal; color: var(--muted); font-size: 13px; }
 .slot-test { max-width: 100%; }
+.reference-none { color: var(--muted); font-style: italic; }
