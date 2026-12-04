@@ -2,7 +2,8 @@
 //
 // @description Arms up with the best guns it finds, then hunts robots that are carrying loot, since destroying them pays a bounty. Picks up what they drop, and limps home to repair when hurt.
 // @designer Advolition samples
-// @version 1.4
+// @name Bounty Hunter
+// @version 1.5
 // @colour lime
 // @traits Hunter, Retaliator, Collector, Railgun
 //

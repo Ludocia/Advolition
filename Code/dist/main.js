@@ -531,6 +531,9 @@ async function runMatchup(name, code, opponentFile, count = MATCHUP_GAMES) {
             }
             compare = notes.join(' ');
         }
+        else if (done && games === count && !history.latest) {
+            compare = `This is the first test of "${name}" against ${opponent}. Change something and test again: the next test is compared with this one, battle by battle. Tests are matched by the robot's name, so keep its name (its @name or class name) the same.`;
+        }
         if (games === 0) {
             panel.innerHTML = `<h3>${heading}</h3>${problemText}`;
             return;

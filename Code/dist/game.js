@@ -78,6 +78,7 @@ class Game {
             this.respawnRobots();
             this.recordScores();
             this.repairAtNests();
+            this.noteStillness();
             // Ask every robot that is alive and not busy for its next action.
             // Programs run in their own sandboxes, so they think in parallel.
             let deciding = [];
@@ -742,7 +743,8 @@ class Game {
             values.forEach((value, k) => this.paper.drawText(boardLeft + columns[k + 1][1], row, `${value}`, [220, 220, 220], 'right', '14px Arial'));
             this.paper.drawText(boardLeft + 510, row, this.world.respawnDelay > 0 || robot.isAlive ? status : 'Destroyed', robot.isAlive && !this.failingNow(i) ? [180, 180, 180] : [235, 87, 87], 'left', '13px Arial');
         });
-        this.paper.drawText(boardLeft, top + 150, 'Score = items on the nest, plus the robot\'s own worth while it is home.', [120, 120, 120], 'left', '11px Arial');
+        this.paper.drawText(boardLeft, top + 146, 'Score = items on the nest (Banked), plus the robot\'s own worth while it is home.', [120, 120, 120], 'left', '11px Arial');
+        this.paper.drawText(boardLeft, top + 160, 'Carrying = worth of the loot it holds, which only counts once banked, and is dropped if it\'s destroyed.', [120, 120, 120], 'left', '11px Arial');
         // Score over time.
         const boardWidth = this.paper.CANVAS_WIDTH - boardLeft - 10;
         const chartTop = top + 175, chartHeight = 230;
@@ -862,6 +864,26 @@ class Game {
      * Turns whatever a program returned into a safe action, or null. Programs
      * run in a sandbox, so their actions arrive as plain data and can't be trusted.
      */
+    // Where each robot last stood, and since when (game time), so the
+    // scoreboard can tell a robot that is out exploring from one standing still.
+    still = [];
+    noteStillness() {
+        this.arena.robots.forEach((robot, i) => {
+            const was = this.still[i];
+            if (!was || !robot.isAlive || was.x !== robot.pos.x || was.y !== robot.pos.y)
+                this.still[i] = { x: robot.pos.x, y: robot.pos.y, since: this.gameTime };
+        });
+    }
+    // How long a robot has stood on one tile, in ticks.
+    stillFor(i) {
+        const was = this.still[i];
+        return was ? was.since - this.gameTime : 0;
+    }
+    // A robot's latest log entry, or ''.
+    lastEntry(i) {
+        const log = this.fullLogs[i];
+        return log && log.length ? log[log.length - 1].entry : '';
+    }
     // What a robot is up to, for the scoreboard.
     statusOf(i) {
         const robot = this.arena.robots[i];
@@ -869,7 +891,9 @@ class Game {
         return !robot.isAlive ? `Destroyed (back in ${Math.max(0, this.gameTime - (robot.deathTime - this.world.respawnDelay))})`
             : this.isProtected(robot) ? `Protected (${this.gameTime - robot.protectedUntil})`
                 : this.failingNow(i) ? (this.failingNow(i)?.entry.startsWith('Program stopped') ? 'Program stopped' : 'Program failing')
-                    : atNest ? 'At its nest' : 'Out exploring';
+                    : atNest ? 'At its nest'
+                        : this.stillFor(i) >= 100 ? (/^Scans/.test(this.lastEntry(i)) ? 'Out, scanning' : 'Out, standing still')
+                            : 'Out exploring';
     }
     // A log entry for the robot panel, without coordinates: "Moves to (3, 4)"
     // becomes "On the move, carrying 2 items".

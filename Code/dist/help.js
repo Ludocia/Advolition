@@ -12,6 +12,8 @@ var Help;
     const README_URL = 'README.md';
     const GITHUB_README = 'https://github.com/darozak/Advolition#readme';
     let loaded = false;
+    // Sections for people changing the game rather than playing it, shown folded.
+    const FOLDED = ['What changed for robot programs', 'Tuning the game', 'Building from source'];
     const escape = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     const slug = (s) => s.toLowerCase().replace(/<[^>]+>/g, '').replace(/&[a-z]+;/g, '').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '');
     // Inline Markdown: code spans, links, bold, italic. Text is escaped first,
@@ -142,6 +144,19 @@ var Help;
             content.innerHTML = `<p class="message">The guide couldn't be loaded here. You can read it on <a href="${GITHUB_README}" target="_blank" rel="noopener">GitHub</a>.</p>`;
             return;
         }
+        // Sections for developers start folded, so players can skip them.
+        content.querySelectorAll('h2').forEach(h => {
+            if (!FOLDED.includes(h.textContent || ''))
+                return;
+            const details = document.createElement('details');
+            details.className = 'help-folded';
+            const summary = document.createElement('summary');
+            h.replaceWith(details);
+            summary.append(h);
+            details.append(summary);
+            while (details.nextSibling && details.nextSibling.tagName !== 'H2' && !details.nextSibling.classList?.contains('help-folded'))
+                details.append(details.nextSibling);
+        });
         // Table of contents: the main sections. The links scroll within the
         // page rather than change the address (which picks the screen).
         toc.innerHTML = '';
@@ -149,7 +164,13 @@ var Help;
             const link = document.createElement('a');
             link.href = '#help';
             link.textContent = h.textContent || '';
-            link.onclick = (event) => { event.preventDefault(); h.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+            link.onclick = (event) => {
+                event.preventDefault();
+                const folded = h.closest('details');
+                if (folded)
+                    folded.open = true;
+                h.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            };
             toc.append(link);
         });
     }
