@@ -273,7 +273,7 @@ class Game {
             const doing = !robot.isAlive ? 'Destroyed'
                 : failing ? `⚠ ${failing.entry.replace(/^Program error on line (\d+): /, 'Error, line $1: ').replace(/^Program error: /, 'Error: ')}`
                     : plan && plan.note ? `Plan: ${plan.note}`
-                        : robot.logEntry.length ? robot.logEntry[robot.logEntry.length - 1] : 'Starting up';
+                        : robot.logEntry.length ? this.plainAction(robot, robot.logEntry[robot.logEntry.length - 1]) : 'Starting up';
             const fit = (text) => text.length > 30 ? text.slice(0, 29) + '…' : text;
             this.paper.drawText(leftDisplayFrame + 10, topTextFrame, fit(doing), failing && robot.isAlive ? [255, 120, 120] : [220, 220, 220], 'left', '12px Arial');
             topTextFrame += lineSpacing;
@@ -360,16 +360,9 @@ class Game {
             // Display permissive terrain under map.
             topTextFrame = topDisplayFrame + mapFrameSize + 20;
             centerTextFrame = mapFrameSize / 2 + leftMapFrame;
-            this.paper.drawListItem(centerTextFrame, topTextFrame, 'Passable Terrain', [120, 120, 120]);
-            for (var i = 0; i < this.arena.robots[robotID].stats.permissiveTerrain.length; i++) {
-                var color = [180, 180, 180];
-                var text;
-                topTextFrame += lineSpacing;
-                text = this.arena.robots[robotID].stats.permissiveTerrain[i];
-                this.paper.drawListItem(centerTextFrame, topTextFrame, text, color);
-            }
+            // (Every robot can walk on the same tiles, so they aren't listed here.)
             // Display inventory under map.
-            topTextFrame += lineSpacing * 1.5;
+            topTextFrame += lineSpacing * 0.5;
             this.paper.drawListItem(centerTextFrame, topTextFrame, 'Inventory', [120, 120, 120]);
             for (var i = 0; i < this.arena.robots[robotID].items.length; i++) {
                 var color = [180, 180, 180];
@@ -738,11 +731,7 @@ class Game {
         order.forEach(i => {
             const robot = robots[i];
             row += 26;
-            const atNest = robot.isAlive && robot.pos.x == robot.nest.x && robot.pos.y == robot.nest.y;
-            const status = !robot.isAlive ? `Destroyed (back in ${Math.max(0, this.gameTime - (robot.deathTime - this.world.respawnDelay))})`
-                : this.isProtected(robot) ? `Protected (${this.gameTime - robot.protectedUntil})`
-                    : this.failingNow(i) ? (this.failingNow(i)?.entry.startsWith('Program stopped') ? 'Program stopped' : 'Program failing')
-                        : atNest ? 'At its nest' : 'Out exploring';
+            const status = this.statusOf(i);
             this.paper.drawRobotDot(boardLeft + 8, row - 5, 8, this.colourOf(i), `${i + 1}`);
             this.paper.drawText(boardLeft + 22, row, this.paper.fit(robot.name, 140, 'bold 14px Arial'), this.colourOf(i), 'left', 'bold 14px Arial');
             const values = [this.arena.getScore(i), this.bankedWorth(i), this.carriedWorth(i), this.kills[i], this.deaths[i]];
@@ -869,6 +858,24 @@ class Game {
      * Turns whatever a program returned into a safe action, or null. Programs
      * run in a sandbox, so their actions arrive as plain data and can't be trusted.
      */
+    // What a robot is up to, for the scoreboard.
+    statusOf(i) {
+        const robot = this.arena.robots[i];
+        const atNest = robot.isAlive && robot.pos.x == robot.nest.x && robot.pos.y == robot.nest.y;
+        return !robot.isAlive ? `Destroyed (back in ${Math.max(0, this.gameTime - (robot.deathTime - this.world.respawnDelay))})`
+            : this.isProtected(robot) ? `Protected (${this.gameTime - robot.protectedUntil})`
+                : this.failingNow(i) ? (this.failingNow(i)?.entry.startsWith('Program stopped') ? 'Program stopped' : 'Program failing')
+                    : atNest ? 'At its nest' : 'Out exploring';
+    }
+    // A log entry for the robot panel, without coordinates: "Moves to (3, 4)"
+    // becomes "On the move, carrying 2 items".
+    plainAction(robot, entry) {
+        const loot = robot.items.filter(item => !item.isEquipped && item.stats.worth > 0).length;
+        const carrying = loot ? `, carrying ${loot} ${loot === 1 ? 'item' : 'items'}` : '';
+        if (/^Moves to \(/.test(entry))
+            return `On the move${carrying}`;
+        return entry.replace(/ at \(\d+, \d+\)/g, '');
+    }
     // Why checkAction turned down what a program returned, in words.
     whyInvalid(raw) {
         if (raw === undefined || raw === null)

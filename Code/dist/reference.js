@@ -72,7 +72,7 @@ var Reference;
             keys: 'defend nest raid raiders lock unlock expire guard pile when' },
         // Other robots and fighting
         { group: 'Robots and fighting', name: 'otherRobots', use: 'otherRobots(myData, maxAge?)',
-            about: 'The other robots you have seen and that are still alive, each with age: ticks since you saw it. maxAge keeps only recent sightings.',
+            about: 'The other robots you have seen and that are still alive, each with age: ticks since you saw it. maxAge keeps only recent sightings. A robot your last scan found is already a turn old (often 10-20 ticks), so use a maxAge of 30 or more for "seen in my latest scan".',
             example: 'for (const robot of otherRobots(myData, 50)) {\n    console.log(robot.name, robot.pos, robot.age);\n}' },
         { group: 'Robots and fighting', name: 'duel', use: 'duel(myData, otherRobot)',
             about: 'How a stand-up fight would go: { iWin, myHits, theirHits, myTicks, theirTicks }. iWin is true if you would destroy it first.',
