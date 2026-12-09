@@ -97,7 +97,10 @@ class SandboxedBot {
                 // A missing } is reported where the parser gives up, often far
                 // below. Point at the first } that doesn't line up instead.
                 const brace = /Unexpected (token|end|identifier)/.test(message) ? SandboxedBot.misalignedBrace(code) : null;
-                if (brace && brace.line < event.lineno) {
+                if (brace && brace.extra && brace.line <= event.lineno) {
+                    done({ message: `There is probably one } too many on this line or just above it${brace.opener ? `: the block that starts on line ${brace.opener} is already closed before here` : ''} (the browser only noticed further down)`, line: brace.line, column: 1 });
+                }
+                else if (brace && !brace.extra && brace.line < event.lineno) {
                     done({ message: `A } is probably missing just before this line: the block that starts on line ${brace.opener} is never closed (the browser only noticed further down)`, line: brace.line, column: 1 });
                 }
                 else {
@@ -161,13 +164,32 @@ class SandboxedBot {
                     stack.push({ indent, line: n + 1 });
                 else if (c === '}') {
                     const open = stack.pop();
-                    if (open && startsWithBrace && k === ownIndent && open.indent !== ownIndent) {
+                    // Nothing left to close: this } is one too many.
+                    if (!open)
+                        return { line: n + 1, opener: 0, extra: true };
+                    if (startsWithBrace && k === ownIndent && open.indent !== ownIndent) {
+                        // Indented deeper than the block it closes: an earlier } closed
+                        // too much, so there's one } too many here or just above.
+                        if (open.indent < ownIndent) {
+                            // The culprit is usually a } line that the code below it
+                            // carries on from, indented deeper than the } itself.
+                            for (let m = n - 1; m > open.line - 1; m--) {
+                                if (!/^\s*}\s*(\/\/.*)?$/.test(lines[m]))
+                                    continue;
+                                const after = lines.slice(m + 1).find(l => l.trim() && !/^\s*(\/\/|\/\*|\*)/.test(l));
+                                const depth = (l) => l.length - l.trimStart().length;
+                                if (after && !/^\s*[}\])]/.test(after) && depth(after) > depth(lines[m]))
+                                    return { line: m + 1, opener: 0, extra: true };
+                            }
+                            return { line: n + 1, opener: open.line, extra: true };
+                        }
                         // Find the earlier opener this } really lines up with.
                         const match = [...stack].reverse().find(o => o.indent === indent);
                         return { line: n + 1, opener: match ? match.line : open.line };
                     }
                 }
-                startsWithBrace = false;
+                if (c !== ' ' && c !== '\t')
+                    startsWithBrace = false;
             }
             // The statement goes on if this line ends with an operator, comma or open bracket.
             const code = raw.replace(/\/\/.*$/, '').trimEnd();
@@ -175,6 +197,105 @@ class SandboxedBot {
                 continues = /(&&|\|\||[(,+\-*/?:=\[!<>])$/.test(code);
         }
         return null;
+    }
+    // Names of the game's properties a program reads, for spotting a name
+    // with the wrong capitals (me.stats.maxcarry).
+    static PROPERTIES = ['worth', 'bulk', 'elements', 'armor', 'maxCarry', 'maxEquip', 'scanTime', 'scanRange', 'attack', 'shield',
+        'permissiveTerrain', 'timeToEquip', 'isEquipped', 'isTreasure', 'lockedUntil', 'stats', 'baseStats', 'items', 'lastScan', 'robotID',
+        'isAlive', 'deathTime', 'protectedUntil', 'lastHit', 'name', 'pos', 'nest', 'lastAction', 'command', 'status', 'reason', 'attackerID',
+        'attackerName', 'from', 'direction', 'damage', 'rules', 'mapSize', 'myID', 'tileMap', 'tiles', 'itemMap', 'robotMap', 'robots',
+        'gameTime', 'robotCount', 'duration', 'freshBankLock', 'respawnDelay', 'respawnProtection', 'bountyShare', 'maxShieldBlock',
+        'nestRepairInterval', 'newItemTimes', 'hub', 'hubPrizeTimes', 'transparent', 'key', 'isEqualTo', 'length', 'push', 'forEach',
+        'filter', 'find', 'findIndex', 'includes', 'indexOf', 'reduce', 'sort', 'slice', 'some', 'every', 'toLowerCase', 'toUpperCase'];
+    static ACTIONS = ['Scan', 'Move', 'Take', 'Drop', 'Equip', 'Unequip', 'Attack', 'Say'];
+    // Mistakes the code shows before it runs, which might only show up late
+    // in a battle (or never, as a silent bug): an action with the wrong
+    // capitals (new drop), an action without new, a property with the wrong
+    // capitals, and an item name that isn't an item. `itemNames` are the
+    // game's item names. Each comes with its line.
+    static lint(code, itemNames = []) {
+        const found = [];
+        const lines = code.split('\n');
+        const distance = (a, b) => {
+            const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+            for (let j = 1; j <= b.length; j++)
+                d[0][j] = j;
+            for (let i = 1; i <= a.length; i++)
+                for (let j = 1; j <= b.length; j++)
+                    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+            return d[a.length][b.length];
+        };
+        // Names the program defines itself are left alone.
+        const own = new Set();
+        for (const m of code.matchAll(/\b(?:class|function|const|let|var)\s+([A-Za-z_$][\w$]*)/g))
+            own.add(m[1]);
+        for (const m of code.matchAll(/(?:this\.|[{,]\s*)([A-Za-z_$][\w$]*)\s*[:=](?!=)/g))
+            own.add(m[1]);
+        for (const m of code.matchAll(/^\s*([A-Za-z_$][\w$]*)\s*\([^)]*\)\s*\{/gm))
+            own.add(m[1]); // methods
+        const properties = new Map(SandboxedBot.PROPERTIES.map(p => [p.toLowerCase(), p]));
+        const items = new Map(itemNames.map(n => [n.toLowerCase(), n]));
+        let inBlockComment = false;
+        lines.forEach((raw, n) => {
+            // Strip comments (strings stay: item names are in them).
+            let text = raw;
+            if (inBlockComment) {
+                const end = text.indexOf('*/');
+                if (end < 0)
+                    return;
+                text = text.slice(end + 2);
+                inBlockComment = false;
+            }
+            text = text.replace(/\/\*.*?\*\//g, '');
+            const open = text.indexOf('/*');
+            if (open >= 0) {
+                text = text.slice(0, open);
+                inBlockComment = true;
+            }
+            text = text.replace(/(^|[^:'"`])\/\/.*$/, '$1');
+            const at = (message) => found.push({ line: n + 1, message });
+            const code = text.replace(/(['"`])(?:\\.|(?!\1).)*\1/g, '""'); // without strings
+            for (const m of code.matchAll(/\bnew\s+([A-Za-z_$][\w$]*)\s*\(/g)) {
+                const right = SandboxedBot.ACTIONS.find(a => a.toLowerCase() === m[1].toLowerCase());
+                if (right && right !== m[1] && !own.has(m[1]))
+                    at(`new ${m[1]}(...) should be new ${right}(...): action names start with a capital letter.`);
+            }
+            for (const m of code.matchAll(/(^|[^\w$.])(Scan|Move|Take|Drop|Equip|Unequip|Attack|Say)\s*\(/g)) {
+                const before = code.slice(0, m.index + m[1].length);
+                if (!/\bnew\s*$/.test(before) && !/\b(class|function)\s*$/.test(before) && !own.has(m[2]))
+                    at(`${m[2]}(...) needs new in front of it: new ${m[2]}(...).`);
+            }
+            for (const m of code.matchAll(/\.([A-Za-z_$][\w$]*)/g)) {
+                const right = properties.get(m[1].toLowerCase());
+                if (right && right !== m[1] && !own.has(m[1]))
+                    at(`.${m[1]} should probably be .${right}: names are case-sensitive, and .${m[1]} would always be undefined.`);
+            }
+            if (!items.size)
+                return;
+            for (const m of text.matchAll(/(['"])([A-Za-z][A-Za-z ]{2,24})\1/g)) {
+                const name = m[2];
+                if (items.has(name.toLowerCase())) {
+                    const right = items.get(name.toLowerCase());
+                    // Only where it's used as an item name ('armor' can be a stat).
+                    if (right !== name && /new\s+(Equip|Unequip|Take|Drop)\b|\.name\s*[!=]==?/.test(code))
+                        at(`"${name}" should be "${right}": item names are case-sensitive.`);
+                    continue;
+                }
+                if (name.length < 5)
+                    continue;
+                const best = itemNames.map(i => ({ i, d: distance(name.toLowerCase(), i.toLowerCase()) })).sort((a, b) => a.d - b.d)[0];
+                if (best && best.d <= (name.length <= 7 ? 1 : 2))
+                    at(`"${name}" isn't an item: did you mean "${best.i}"? Item names must match exactly.`);
+            }
+        });
+        // A program written as a class needs a run method, spelled just so.
+        if (/\bclass\s+\w+\s+extends\s+Program\b/.test(code) && !/^\s*(async\s+)?run\s*\(/m.test(code) && !/\brun\s*[:=]/.test(code)) {
+            const wrong = lines.findIndex(l => /(^|[\s{;])run\s*\([^)]*\)\s*\{/i.test(l));
+            found.push({ line: wrong >= 0 ? wrong + 1 : 1, message: wrong >= 0
+                    ? `The method must be called run, all in small letters: the game calls run(myData) every turn.`
+                    : `This program has no run(myData) method, so the game has nothing to call each turn.` });
+        }
+        return found.sort((a, b) => a.line - b.line);
     }
     // A plain-words hint for a common error while a program runs, or ''.
     static runtimeHint(error) {
@@ -184,6 +305,9 @@ class SandboxedBot {
         const missing = error.match(/Cannot read properties of (undefined|null) \(reading '([^']*)'\)/);
         if (missing)
             return `Something on that line is ${missing[1]} (it doesn't exist), so it has no "${missing[2]}". Usually a misspelled property name further up (such as best.position instead of best.pos; the Helpers panel lists the right names), a robot or item that isn't there (check for null or undefined before using it), or a helper that found nothing.`;
+        const constructor = error.match(/Class constructor (\w+) cannot be invoked without 'new'/);
+        if (constructor)
+            return `Write new ${constructor[1]}(...), not just ${constructor[1]}(...).`;
         if (/is not a function/.test(error))
             return 'Check the spelling of the function or method name, and that what comes before the dot is what you think it is.';
         return '';
@@ -327,8 +451,18 @@ self.onmessage = (event) => {
         try {
             // Indirect eval runs the code in the worker's global scope.
             program = (0, eval)(message.code);
-            if (!program || typeof program.run !== 'function') {
+            if (!(program instanceof Program) && typeof self.run === 'function') {
+                // A program written as a plain function run(myData), without a
+                // class: wrap it, and let it call show(target, note) directly.
+                const plain = new Program();
+                const runIt = self.run;
+                plain.run = (myData) => runIt(myData);
+                self.show = (target, note) => plain.show(target, note);
+                program = plain;
+            } else if (!program || typeof program.run !== 'function') {
                 error = "its program file must end by creating the program, for example: new MyProgram();";
+            } else if (program instanceof Program && program.run === Program.prototype.run) {
+                error = "its program has no run(myData) method (it must be called run, all in small letters), so it would do nothing.";
             }
         } catch (e) {
             error = "its program has an error:\\n" + describeError(e, true);

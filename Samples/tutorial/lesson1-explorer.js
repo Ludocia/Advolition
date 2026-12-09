@@ -22,6 +22,11 @@
 // - Change how often it scans (the `% 3` in step 2). Scanning takes time,
 //   but the map only updates when you scan. Watch the small map in the
 //   robot's panel under the arena: it fills in faster or slower.
+//   It explores the whole map either way, so "Map seen" in Test against
+//   ends up the same; what changes is how fast it gets there.
+// - Its score is tiny: it never brings anything home, so it only scores its
+//   own worth when it ends the game on its nest (a destroyed robot restarts
+//   there). Lesson 2 fixes that.
 //
 // NEXT: lesson 2 picks up the items it finds and brings them home.
 

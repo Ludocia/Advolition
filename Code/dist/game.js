@@ -275,9 +275,19 @@ class Game {
                 : failing ? `⚠ ${failing.entry.replace(/^Program error on line (\d+): /, 'Error, line $1: ').replace(/^Program error: /, 'Error: ')}`
                     : plan && plan.note ? `Plan: ${plan.note}`
                         : robot.logEntry.length ? this.plainAction(robot, robot.logEntry[robot.logEntry.length - 1]) : 'Starting up';
-            const fit = (text) => text.length > 30 ? text.slice(0, 29) + '…' : text;
-            this.paper.drawText(leftDisplayFrame + 10, topTextFrame, fit(doing), failing && robot.isAlive ? [255, 120, 120] : [220, 220, 220], 'left', '12px Arial');
-            topTextFrame += lineSpacing;
+            // Two lines if it needs them (an error message is worth reading in full).
+            const width = attributeDisplayWidth - 20, font = '12px Arial';
+            const words = doing.split(' ');
+            let first = '';
+            while (words.length && this.paper.fit(first + (first ? ' ' : '') + words[0], width, font) === first + (first ? ' ' : '') + words[0])
+                first += (first ? ' ' : '') + words.shift();
+            if (!first)
+                first = this.paper.fit(words.join(' '), width, font), words.length = 0;
+            const doingRGB = failing && robot.isAlive ? [255, 120, 120] : [220, 220, 220];
+            this.paper.drawText(leftDisplayFrame + 10, topTextFrame, first, doingRGB, 'left', font);
+            if (words.length)
+                this.paper.drawText(leftDisplayFrame + 10, topTextFrame + 14, this.paper.fit(words.join(' '), width, font), doingRGB, 'left', font);
+            topTextFrame += lineSpacing + (words.length ? 14 : 0);
             const atHome = robot.isAlive && robot.pos.x == robot.nest.x && robot.pos.y == robot.nest.y;
             const where = !robot.isAlive ? `Back in ${Math.max(0, this.gameTime - (robot.deathTime - this.world.respawnDelay))} ticks`
                 : atHome ? 'At home' : ((d) => `Out, ${d} ${d === 1 ? 'tile' : 'tiles'} from home`)(Math.max(Math.abs(robot.pos.x - robot.nest.x), Math.abs(robot.pos.y - robot.nest.y)));
@@ -286,7 +296,7 @@ class Game {
             topTextFrame += lineSpacing * 0.5;
             topTextFrame = this.paper.showStatus(centerTextFrame, topTextFrame, 'Score', this.arena.getScore(robotID), statRGB, true);
             topTextFrame = this.paper.showStatus(centerTextFrame, topTextFrame, 'Banked at home', this.bankedWorth(robotID), statRGB, true);
-            topTextFrame = this.paper.showStatus(centerTextFrame, topTextFrame, 'Carrying (worth)', this.carriedWorth(robotID), statRGB, true);
+            topTextFrame = this.paper.showStatus(centerTextFrame, topTextFrame, 'Loot (worth)', this.carriedWorth(robotID), statRGB, true);
             topTextFrame = this.paper.showStatus(centerTextFrame, topTextFrame, 'Bounty earned', this.arena.bounty[robotID] || 0, statRGB, false);
             topTextFrame += lineSpacing * 0.5;
             topTextFrame = this.paper.showStatus(centerTextFrame, topTextFrame, 'Load (bulk)', robot.stats.bulk, statRGB, true);
@@ -427,8 +437,9 @@ class Game {
         return this.arena.itemMap[nest.x][nest.y].reduce((sum, item) => sum + item.stats.worth, 0);
     }
     // Worth of the items a robot is carrying.
+    // Worth of the loot a robot is carrying: the items it hasn't equipped.
     carriedWorth(robotID) {
-        return this.arena.robots[robotID].items.reduce((sum, item) => sum + item.stats.worth, 0);
+        return this.arena.robots[robotID].items.filter(item => !item.isEquipped).reduce((sum, item) => sum + item.stats.worth, 0);
     }
     // Adds a line to the feed. `parts` colours the line piece by piece (for
     // example the raider's and the victim's names each in their own colour).
@@ -729,7 +740,7 @@ class Game {
         this.paper.drawFrame(left, top, size.x * tile, size.y * tile, [90, 90, 90]);
         // Scoreboard.
         const boardLeft = left + size.x * tile + 30;
-        const columns = [['Robot', 0, 'left'], ['Score', 210, 'right'], ['Banked', 280, 'right'], ['Carrying', 360, 'right'], ['Kills', 420, 'right'], ['Deaths', 485, 'right'], ['Status', 510, 'left']];
+        const columns = [['Robot', 0, 'left'], ['Score', 210, 'right'], ['Banked', 280, 'right'], ['Loot', 360, 'right'], ['Kills', 420, 'right'], ['Deaths', 485, 'right'], ['Status', 510, 'left']];
         let row = top + 10;
         columns.forEach(([title, x, align]) => this.paper.drawText(boardLeft + x, row, title, [120, 120, 120], align, 'bold 13px Arial'));
         const order = robots.map((r, i) => i).sort((a, b) => this.arena.getScore(b) - this.arena.getScore(a));
@@ -743,8 +754,8 @@ class Game {
             values.forEach((value, k) => this.paper.drawText(boardLeft + columns[k + 1][1], row, `${value}`, [220, 220, 220], 'right', '14px Arial'));
             this.paper.drawText(boardLeft + 510, row, this.world.respawnDelay > 0 || robot.isAlive ? status : 'Destroyed', robot.isAlive && !this.failingNow(i) ? [180, 180, 180] : [235, 87, 87], 'left', '13px Arial');
         });
-        this.paper.drawText(boardLeft, top + 146, 'Score = items on the nest (Banked), plus the robot\'s own worth while it is home.', [120, 120, 120], 'left', '11px Arial');
-        this.paper.drawText(boardLeft, top + 160, 'Carrying = worth of the loot it holds, which only counts once banked, and is dropped if it\'s destroyed.', [120, 120, 120], 'left', '11px Arial');
+        this.paper.drawText(boardLeft, top + 146, 'Score = Banked (items on its nest) + the robot\'s own worth (body, gear and loot) while it is home.', [150, 150, 150], 'left', '13px Arial');
+        this.paper.drawText(boardLeft, top + 163, 'Loot = unequipped items it is carrying: they count while it is home, and are dropped if it is destroyed.', [150, 150, 150], 'left', '13px Arial');
         // Score over time.
         const boardWidth = this.paper.CANVAS_WIDTH - boardLeft - 10;
         const chartTop = top + 175, chartHeight = 230;

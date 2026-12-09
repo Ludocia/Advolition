@@ -278,7 +278,12 @@ var Cards;
             return created;
         if (declared.length)
             return declared[0];
-        return (code.match(new RegExp(`class\\s+(${id})\\s+extends\\s+Program\\b`, 'u')) || [])[1] || 'Unnamed Robot';
+        const any = (code.match(new RegExp(`class\\s+(${id})\\s+extends\\s+Program\\b`, 'u')) || [])[1];
+        if (any)
+            return any;
+        // A plain function run(myData) has no class: use its @name, if any.
+        const named = code.match(/^\s*\/\/\s*@name\s+(\S.*)$/m);
+        return named ? named[1].trim().replace(/\s+/g, '') || 'Unnamed Robot' : 'Unnamed Robot';
     }
     // The card fields a robot's code can set.
     Cards.FIELDS = ['name', 'description', 'designer', 'author', 'version', 'colour', 'color', 'traits'];
@@ -301,6 +306,13 @@ var Cards;
     }
     Cards.unknownFields = unknownFields;
     // Problems with a robot's card fields, in words (none: []).
+    // A name cut to 30 characters, at the end of a word where there is one.
+    function shortName(name) {
+        if (name.length <= 30)
+            return name;
+        const cut = name.slice(0, 31), space = cut.lastIndexOf(' ');
+        return (space >= 15 ? cut.slice(0, space) : name.slice(0, 30)).trim();
+    }
     function fieldWarnings(code) {
         const warnings = [];
         const unknown = unknownFields(code).map(u => `"@${u.field}"${u.meant ? ` (did you mean @${u.meant}?)` : ''}`);
@@ -312,7 +324,7 @@ var Cards;
             warnings.push(`"@colour ${colour}" isn't one of the card colours, so a colour is picked for it. The colours are ${Object.keys(Cards.COLOURS).join(', ')}.`);
         const name = (fields.name || '').replace(/\s+/g, ' ').trim();
         if (name.length > 30)
-            warnings.push(`The @name is longer than 30 characters, so it is cut to "${name.slice(0, 30)}".`);
+            warnings.push(`The @name is longer than 30 characters, so it is cut to "${shortName(name)}".`);
         if (!fields.name && /\/\*[\s\S]*?@name\b[\s\S]*?\*\//.test(code))
             warnings.push('Card fields such as @name only count in // comment lines at the very top of the code, not inside /* */.');
         return warnings;
@@ -348,7 +360,7 @@ var Cards;
         if (!fields.designer && fields.author)
             fields.designer = fields.author;
         // The robot's name: its "// @name" field, or else its class name.
-        const name = (fields.name || '').replace(/\s+/g, ' ').trim().slice(0, 30) || className;
+        const name = shortName((fields.name || '').replace(/\s+/g, ' ').trim()) || className;
         const plain = header.filter(l => !/^@\w+/.test(l));
         const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         let tagline = (plain[0] || '').replace(new RegExp('^(' + escape(name) + '|' + escape(className) + '):\\s*', 'iu'), '');

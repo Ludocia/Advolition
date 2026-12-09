@@ -43,13 +43,14 @@ var skipFrom = -1;           // while skipping to the next event: the feed's len
 function showScreen() {
     let screen = (location.hash || '#home').slice(1);
     if (screen === 'shop' || screen === 'pit') screen = 'workshop';   // the workshop's earlier names
-    const name = ['home', 'workshop', 'arena', 'help'].includes(screen) ? screen : 'home';
+    const name = ['home', 'workshop', 'arena', 'help', 'tournament'].includes(screen) ? screen : 'home';
     // (Sections are named "screen-..." so the browser doesn't also scroll to them.)
     document.querySelectorAll<HTMLElement>('.screen').forEach(s => s.hidden = s.id !== 'screen-' + name);
     document.querySelectorAll<HTMLAnchorElement>('nav a[data-screen]').forEach(a => a.classList.toggle('active', a.dataset.screen === name));
     if(name !== 'workshop' && document.querySelector('.reference')) Reference.toggle(false);
     // Leaving the arena ends the battle, so it doesn't keep running unseen.
     if (name !== 'arena') stopGame();
+    if (name !== 'tournament') Tournament.leave();   // it shares the random numbers with battles
     const empty = document.getElementById('arena-empty');
     const bench = document.getElementById('bench');
     if (empty) empty.hidden = !(name === 'arena' && battleRobots.length === 0 && !lastGame && (!bench || bench.hidden));
@@ -366,7 +367,9 @@ function stopGame() {
 // ---------------------------------------------------------------------------
 window.addEventListener('hashchange', showScreen);
 window.addEventListener('DOMContentLoaded', () => {
+    try { if (localStorage.getItem('advolition.bigCode')) document.body.classList.add('big-code'); } catch (e) { /* storage unavailable */ }
     Workshop.init();
+    Tournament.init();
     showScreen();
 });
 
@@ -375,6 +378,32 @@ window.addEventListener('DOMContentLoaded', () => {
 // showing where the robot's points went.
 // ---------------------------------------------------------------------------
 const MATCHUP_GAMES = 10, MATCHUP_MORE = 50;   // a quick test, and "Test on 50 maps"
+const MATCHUP_KEEP = 6;   // versions of each robot kept for comparing
+const MANY_FAILURES = 500;   // failed actions a game that mean something is broken
+
+// Two-sided sign test: how likely a split at least this uneven would be by
+// chance, if better and worse were equally likely on each map.
+function signTest(better: number, worse: number): number {
+    const n = better + worse, k = Math.max(better, worse);
+    if (n === 0) return 1;
+    let tail = 0, choose = 1;   // choose = C(n, i)
+    for (let i = 0; i <= n; i++) {
+        if (i >= k) tail += choose;
+        choose = choose * (n - i) / (i + 1);
+    }
+    return Math.min(1, 2 * tail / Math.pow(2, n));
+}
+
+// What to check for the most common failed action in a Test against.
+function failureHint(reason: string): string {
+    if (/no Scanner equipped/.test(reason)) return 'Your robot has no Scanner equipped, so it can\'t see. Check the item names in your Equip actions: they must match exactly, such as new Equip(\'Scanner\').';
+    if (/has no|no <item>/.test(reason)) return 'Your robot names an item it doesn\'t have, or that isn\'t there. Check the spelling of item names (they are case-sensitive), and check that the item is really there before you use it.';
+    if (/blocked by/.test(reason)) return 'Your robot keeps walking into something. Use findPath to get round walls, and step around other robots.';
+    if (/not a valid action/.test(reason)) return 'Your run(myData) doesn\'t return a usable action on every turn. Make sure every way through run ends with a return of an action, such as return new Scan().';
+    if (/inventory full/.test(reason)) return 'Your robot tries to pick things up when it can\'t carry more. Check me.items.length against me.stats.maxCarry first.';
+    if (/banked too recently|locked/.test(reason)) return 'Your robot keeps trying to take locked items. Use canTake to check first.';
+    return 'Read me.lastAction.reason in your program to see why, and stop repeating an action that fails.';
+}
 
 // `opponentFile` is one sample's file, or several separated by commas for a
 // battle with more robots.
@@ -410,23 +439,24 @@ async function runMatchup(name: string, code: string, opponentFile: string, coun
     const oneOpponent = rivals.length === 1;
     const shownName = names.includes(name) ? `${name} (yours)` : name;
 
-    const mine = { scores: [] as number[], won: [] as number[], wins: 0, deaths: 0, kills: 0, lostOnDeath: 0, raidedFromMe: 0, raidedByMe: 0, notHome: 0, lostAway: 0, stuck: 0, atHome: 0, errors: 0, firstError: '' };
+    const mine = { scores: [] as number[], won: [] as number[], wins: 0, deaths: 0, kills: 0, lostOnDeath: 0, raidedFromMe: 0, raidedByMe: 0, notHome: 0, lostAway: 0, stuck: 0, atHome: 0, errors: 0, firstError: '', seen: [] as number[] };
     const relocks = /\bexpiringItems\s*\(/.test(code);   // does the robot already re-lock its pile?
     const shows = /\bthis\.show\s*\(/.test(code);   // does it draw its plans?
-    // The tests of this robot against these opponents kept in this browser:
-    // the latest, and the one before it with other code. Battle n is on the
-    // same map every time, so a new version is compared battle by battle
-    // with the last test of different code.
-    type Result = { code: string, scores: number[], won: number[] };
+    // The tests of this robot against these opponents kept in this browser,
+    // newest first, one per version of the code. Battle n is on the same map
+    // every time, so a new version is compared battle by battle with the
+    // last version tested before it.
+    type Result = { code: string, scores: number[], won: number[], failed?: number, seen?: number[], time?: number };
     const key = `${name}|${opponentFile}`;
     const valid = (r: any): r is Result => !!r && typeof r.code === 'string' && Array.isArray(r.scores) && Array.isArray(r.won) && r.scores.length === r.won.length;
-    let history: { latest?: Result, before?: Result } = {};
+    let versions: Result[] = [];
     try {
         const h = (JSON.parse(localStorage.getItem('advolition.matchups') || '{}') || {})[key] || {};
-        history = { latest: valid(h.latest) ? h.latest : undefined, before: valid(h.before) ? h.before : undefined };   // older formats are dropped
-    } catch (e) { history = {}; }
-    const sameAsLatest = !!history.latest && history.latest.code === code;
-    const previous: Result | null = !sameAsLatest && history.latest ? history.latest : history.before && history.before.code !== code ? history.before : null;
+        versions = (Array.isArray(h.versions) ? h.versions : [h.latest, h.before]).filter(valid).slice(0, MATCHUP_KEEP);   // older formats kept latest and before
+    } catch (e) { versions = []; }
+    const tested = versions.findIndex(v => v.code === code);   // this code was tested before (0: it was the latest)
+    const sameAsLatest = tested === 0;
+    const previous: Result | null = versions.find(v => v.code !== code) || null;
     const failures = new Map<string, number>();
     const problems = new Set<string>();
     const per = (total: number) => mine.scores.length ? Math.round(total / mine.scores.length) : 0;
@@ -442,40 +472,68 @@ async function runMatchup(name: string, code: string, opponentFile: string, coun
             { worth: mine.lostOnDeath, tip: 'Your robot loses the most when it is destroyed while carrying loot. Avoid fights you would lose (duel), and run home when shot: see tutorial lesson 5 (Survivor).' },
             // Raids count as a leak only for what the robot loses beyond what it raids itself.
             { worth: Math.max(0, mine.raidedFromMe - mine.raidedByMe), tip: relocks
-                ? `${oneOpponent ? opponent + ' takes' : 'The other robots take'} more from your nest than your robot takes back, even though your robot re-locks its pile. It can only re-lock while it is home, so the locks run out while it is away. Come home before the first lock runs out (the nestUnlockIn helper says when), or bank less often and in bigger loads.`
-                : `${oneOpponent ? opponent + ' takes' : 'The other robots take'} more from your nest than your robot takes back. Items you bank are only safe for 1,200 ticks; picking them up and putting them down again at home restarts that. Tutorial lesson 6 shows how (the expiringItems helper), and "Defending your nest" in How to play explains it.` },
-            { worth: mine.lostAway, tip: 'Your robot is often away from home when the game ends, so neither its loot nor its own worth count. Make it head home in time: tutorial lesson 4 (Timekeeper) shows how (the ticksToReach and timeForTrip helpers).' },
+                ? `${oneOpponent ? opponent + ' takes' : 'The other robots take'} more from your nest than your robot takes back, even though your robot re-locks its pile. It can only re-lock while it is home, so the locks run out while it is away. You could come home before the first lock runs out (the nestUnlockIn helper, in the Helpers panel, says when), but trips home cost collecting time, so test whether it pays.`
+                : `${oneOpponent ? opponent + ' takes' : 'The other robots take'} more from your nest than your robot takes back. Items you bank are only safe for 1,200 ticks; picking them up and putting them down again at home restarts that. Tutorial lesson 6 shows how (the expiringItems helper, in the Helpers panel), and "Defending your nest" in How to play explains it.` },
+            { worth: mine.lostAway, tip: 'Your robot is often away from home when the game ends, so neither its loot nor its own worth count. Make it head home in time: tutorial lesson 4 (Timekeeper) shows how (the ticksToReach and timeForTrip helpers, in the Helpers panel).' },
         ].sort((a, b) => b.worth - a.worth);
+        const failedPerGame = failed / Math.max(1, games);
+        const topFailure = [...failures.entries()].sort((a, b) => b[1] - a[1])[0];
+        const neverHome = games > 0 && mine.notHome === games && mine.scores.every(s => s === 0);
         const advice = !done ? '' : mine.errors > 0 ? `Fix the program errors first: they cost your robot its turn.${mine.firstError ? ` The first was "${mine.firstError}". ${SandboxedBot.runtimeHint(mine.firstError)}` : ''} Its log shows the line.`
+            : failedPerGame >= MANY_FAILURES && topFailure ? `Something is wrong: your robot's actions fail about ${fmt(Math.round(failedPerGame))} times a game, most often "${topFailure[0]}". ${failureHint(topFailure[0])} Its log in the arena shows each one.`
+            : neverHome ? `Your robot never came home, so it scored nothing: only what's on its nest counts (and the robot itself while it's home). That's expected for tutorial lesson 1, which only explores; its "Map seen" above shows how much it uncovered. Lesson 2 (Collector) shows how to bring items home.`
             : mine.atHome / Math.max(1, games) >= 4000 ? `Your robot spends most of the game at home (${fmt(per(mine.atHome))} ticks a game), so it collects little. Find out what keeps it there: battle it with "Show plans" ticked, or read its log for the reason it goes home.`
             : mine.stuck / Math.max(1, games) >= 1000 ? 'Your robot spends a long time in one spot away from home, going nowhere.' + (shows
                 ? ' Battle it with "Show plans" ticked to see where it is trying to go.'
                 : ' To see where it is trying to go, add this.show(target, \'a note\') before it moves (as the tutorial lessons from lesson 2 on do), then battle it with "Show plans" ticked.') + ' See "Showing your robot\'s plan" in How to play.'
             : leaks[0].worth / Math.max(1, games) >= 20 ? leaks[0].tip
-            : failed / Math.max(1, games) >= 20 ? 'Your robot repeats actions that fail. Its log in the arena says why each one failed (in your program, me.lastAction.reason); see "Debugging your robot" in How to play.'
+            : failedPerGame >= 20 ? 'Your robot repeats actions that fail. Its log in the arena says why each one failed (in your program, me.lastAction.reason); see "Debugging your robot" in How to play.'
             : 'No big leaks. To score more, find more: patrol for new items, race for hub prizes, or raid unlocked nests.';
         const problemText = [...problems].map(p => `<p class="message error">${escapeHtml(p)}</p>`).join('');
         // Before and after: did the change help?
         let compare = '';
-        if (done && games === count && (previous || sameAsLatest)) {
+        let recent = '';
+        if (done && games === count && (previous || tested >= 0)) {
             const notes: string[] = [];
-            if (sameAsLatest && history.latest && count <= history.latest.scores.length) notes.push(`Same code as your last test against ${opponent}, so the same result.`);
+            if (sameAsLatest && count <= versions[0].scores.length) notes.push(`Same code as your last test against ${opponent}, so the same result.`);
+            else if (tested > 0) notes.push(`You tested this same code before (${tested === 1 ? 'the version before last' : `${tested + 1} versions ago`}), so it gets the same result as then.`);
             if (previous) {
                 const k = Math.min(previous.scores.length, games);
                 const before = previous.scores.slice(0, k), diffs = mine.scores.slice(0, k).map((score, n) => score - before[n]);
                 const better = diffs.filter(d => d > 0).length, worse = diffs.filter(d => d < 0).length, same = k - better - worse;
-                const change = Math.round(avg(diffs)), sure = k > 1 && Math.abs(avg(diffs)) > 2 * stdErr(diffs);
+                const change = Math.round(avg(diffs));
+                // Clear only if the average moved well beyond its uncertainty AND
+                // most maps moved the same way (a sign test): a few big games
+                // can't decide it on their own.
+                const sure = k > 1 && Math.abs(avg(diffs)) > 2 * stdErr(diffs) && signTest(better, worse) < 0.05;
                 const winsThen = previous.won.slice(0, k).reduce((a, b) => a + b, 0), winsNow = mine.won.slice(0, k).reduce((a, b) => a + b, 0);
-                const verdict = change === 0 && !sure ? 'No change on average.'
+                const failedBefore = previous.failed, failedNow = failedPerGame;
+                const broke = failedNow >= MANY_FAILURES && (failedBefore === undefined || failedNow > 2 * failedBefore + 50);
+                const allZero = mine.scores.slice(0, k).every(s => s === 0) && before.every(s => s === 0);
+                const verdict = broke ? `But its actions now fail about ${fmt(Math.round(failedNow))} times a game${failedBefore !== undefined ? ` (${fmt(Math.round(failedBefore))} before)` : ''}, so your change probably broke something: see the tip below.`
+                    : change === 0 && !sure ? 'No change on average.'
                     : sure ? (change > 0 ? 'That is a clear difference: your change helped.' : 'That is a clear difference: your change made it worse.')
                     : `That is too mixed to be sure${change > 0 ? ' (it may have helped a little)' : ' (it may have made things a little worse)'}.` +
-                      (count < MATCHUP_MORE ? ` Ten maps aren't enough to see a small difference: press "Test on ${MATCHUP_MORE} maps" below to find out.` : ' The difference is small either way.');
-                notes.push(`Compared with your earlier version (your last test against ${opponent} with different code), over the same ${k} maps your robot scored ${change >= 0 ? change + ' more' : -change + ' less'} per battle on average ` +
-                    `(${Math.round(avg(before))} then, ${Math.round(avg(mine.scores.slice(0, k)))} now), with ${fmt(winsThen)} wins then and ${fmt(winsNow)} now. ` +
-                    `It did better in ${better} of the ${k} battles, worse in ${worse}${same ? ` and the same in ${same}` : ''}. ${verdict}`);
+                      (count < MATCHUP_MORE ? ` Ten maps can only show a big difference: press "Test on ${MATCHUP_MORE} maps" below to find out.` : ' The difference is small either way.');
+                if (allZero && mine.seen.length && previous.seen && previous.seen.length >= k) {
+                    notes.push(`Your robot scored nothing with either version, since it never brought anything home. It saw ${Math.round(avg(mine.seen.slice(0, k)))}% of the map on average now, and ${Math.round(avg(previous.seen.slice(0, k)))}% with your earlier version.`);
+                } else {
+                    notes.push(`Compared with your earlier version (the last version you tested against ${opponent}), over the same ${k} maps your robot scored ${change >= 0 ? change + ' more' : -change + ' less'} per battle on average ` +
+                        `(${Math.round(avg(before))} then, ${Math.round(avg(mine.scores.slice(0, k)))} now), with ${fmt(winsThen)} wins then and ${fmt(winsNow)} now. ` +
+                        `It did better in ${better} of the ${k} battles, worse in ${worse}${same ? ` and the same in ${same}` : ''}. ${verdict}`);
+                }
             }
             compare = notes.join(' ');
-        } else if (done && games === count && !history.latest) {
+            // Your recent versions side by side, each on the same first maps.
+            const others = versions.filter(v => v.code !== code).slice(0, 3);
+            if (others.length) {
+                const k = Math.min(games, ...others.map(v => v.scores.length));
+                const line = (label: string, scores: number[], won: number[]) => `<tr><td>${label}</td><td>${fmt(won.slice(0, k).reduce((a, b) => a + b, 0))}</td><td>${Math.round(avg(scores.slice(0, k)))}</td></tr>`;
+                const labels = ['Your previous version', 'The one before that', 'And before that'];
+                recent = `<h4>Your recent versions on the same ${k} maps</h4><table><thead><tr><th>Version</th><th>Wins</th><th>Average score</th></tr></thead><tbody>` +
+                    line('This version', mine.scores, mine.won) + others.map((v, i) => line(labels[i], v.scores, v.won)).join('') + '</tbody></table>';
+            }
+        } else if (done && games === count && !versions.length) {
             compare = `This is the first test of "${name}" against ${opponent}. Change something and test again: the next test is compared with this one, battle by battle. Tests are matched by the robot's name, so keep its name (its @name or class name) the same.`;
         }
         if (games === 0) { panel.innerHTML = `<h3>${heading}</h3>${problemText}`; return; }
@@ -489,16 +547,18 @@ async function runMatchup(name: string, code: string, opponentFile: string, coun
             ${row('Destroyed', `${fmt(Math.round(mine.deaths / Math.max(1, games) * 10) / 10)} times`, `dropping ${per(mine.lostOnDeath)} worth of loot`)}
             ${row('Raided from its nest', `${per(mine.raidedFromMe)} worth`, `(it raided ${per(mine.raidedByMe)} worth itself)`)}
             ${row('Away from home at the end', `${mine.notHome} of ${games} games`, `losing ${per(mine.lostAway)} worth (its loot and its own worth)`)}
-            ${row('At home', `${fmt(per(mine.atHome))} ticks`, 'before the last 1,000 ticks (banking takes a little; much more means it waits there)')}
+            ${row('Waiting at home', `${fmt(per(mine.atHome))} ticks`, 'not counting the last 1,000 ticks. Banking takes a few ticks; much more means it waits at home instead of collecting')}
             ${row('Stuck in one spot', `${fmt(per(mine.stuck))} ticks`, 'away from home, for 1,000 ticks or more at a time')}
             ${row('Failed actions', `${fmt(Math.round(failed / Math.max(1, games) * 10) / 10)}`, topFailures)}
+            ${row('Map seen', `${Math.round(avg(mine.seen))}%`, 'of the map scanned by the end of the game')}
             ${row('Program errors', `${fmt(Math.round(mine.errors / games * 10) / 10)}`, mine.firstError ? `the first: ${escapeHtml(mine.firstError)} ${escapeHtml(SandboxedBot.runtimeHint(mine.firstError))}` : '')}
             </tbody></table>
             ${compare ? `<p class="message">${escapeHtml(compare)}</p>` : ''}
+            ${recent}
             ${advice ? `<p class="message">${escapeHtml(advice)}</p>` : ''}
             ${problemText}
             ${done && games === count && count < MATCHUP_MORE ? `<p><button class="primary" id="test-more">Test on ${MATCHUP_MORE} maps</button> <span class="hint">Plays ${MATCHUP_MORE} battles${previous ? ', and your earlier version on the extra maps too, so the two can be compared' : ''} (a few minutes). Use it when 10 battles are too mixed to tell.</span></p>` : ''}
-            <p class="hint">${count} ${oneOpponent ? 'one-on-one battles' : `battles with ${rivals.length + 1} robots`} on the same maps every time, so the same code always gets the same result, and a new version is compared with the last one battle by battle. Scores change a lot from map to map, and the ± shows how much: with other maps, the average could easily be off by that much. The map below shows the last battle.</p>`;
+            <p class="hint">${oneOpponent ? `${count} one-on-one battles` : `${count} battles with ${rivals.length + 1} robots`}, on the same maps every time, so the same code always gets the same result, and a new version is compared with the last one battle by battle. A "clear difference" needs the average to change by much more than its ±, and most of the maps to change the same way. Scores change a lot from map to map, and the ± shows how much: with other maps, the average could easily be off by that much. The map below shows the last battle.</p>`;
         const more = document.getElementById('test-more');
         if (more) more.onclick = () => runMatchup(name, code, opponentFile, MATCHUP_MORE);
     };
@@ -555,8 +615,8 @@ async function runMatchup(name: string, code: string, opponentFile: string, coun
         };
         const setResult = game.setActionResult.bind(game);
         game.setActionResult = (robotID: number, command: string, failure: string = '', log: boolean = true) => {
-            if (robotID === me && failure && log && !failure.startsWith('Program')) {
-                const reason = `${command || 'action'}: ${failure.replace(/^(no|has no) \S.* (here|at index \d+)$/, '$1 such item $2')}`;
+            if (robotID === me && failure && log && !failure.startsWith('Program') && !game.failingNow(me)?.entry.startsWith('Program stopped')) {
+                const reason = `${command || 'action'}: ${failure.replace(/^(no|has no) \S.* (here|at index \d+)$/, '$1 <item> $2')}`;
                 tally.failures.set(reason, (tally.failures.get(reason) || 0) + 1);
             }
             setResult(robotID, command, failure, log);
@@ -601,7 +661,9 @@ async function runMatchup(name: string, code: string, opponentFile: string, coun
             mine.notHome++;
             if (robot.isAlive) mine.lostAway += robot.stats.worth;
         }
-        const errorLines = (game.fullLogs[me] || []).filter(line => line.entry.startsWith('Program error'));
+        const errorLines = (game.fullLogs[me] || []).filter(line => /^Program (error|stopped)/.test(line.entry));
+        const seen = game.scanData[me].scanTime;
+        mine.seen.push(Math.round(100 * seen.reduce((sum, column) => sum + column.filter(t => t >= 0).length, 0) / (seen.length * (seen[0] || []).length || 1)));
         mine.errors += errorLines.reduce((sum, line) => sum + line.count, 0);
         if (!mine.firstError && errorLines.length) mine.firstError = errorLines[0].entry.slice(0, 120);
     }
@@ -631,10 +693,13 @@ async function runMatchup(name: string, code: string, opponentFile: string, coun
     if (mine.scores.length === count) {
         try {
             const saved = JSON.parse(localStorage.getItem('advolition.matchups') || '{}') || {};
-            const result: Result = { code: code, scores: mine.scores, won: mine.won };
-            // Keep the longer of two tests of the same code, and the earlier version (now perhaps longer).
-            const latest = sameAsLatest && history.latest && history.latest.scores.length > count ? history.latest : result;
-            saved[key] = { latest: latest, before: previous || undefined };
+            const failedTotal = [...failures.values()].reduce((a, b) => a + b, 0);
+            const result: Result = { code: code, scores: mine.scores, won: mine.won, failed: failedTotal / Math.max(1, mine.scores.length), seen: mine.seen, time: Date.now() };
+            // This version goes first (keeping the longer test if this code was tested before);
+            // the earlier versions follow, the previous one perhaps longer now.
+            const old = tested >= 0 ? versions[tested] : null;
+            const latest = old && old.scores.length > count ? old : result;
+            saved[key] = { versions: [latest, ...versions.filter(v => v.code !== code)].slice(0, MATCHUP_KEEP) };
             localStorage.setItem('advolition.matchups', JSON.stringify(saved));
         } catch (e) { /* storage unavailable: no comparison next time */ }
     }

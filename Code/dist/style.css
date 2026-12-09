@@ -117,6 +117,7 @@ select { font: inherit; background: var(--panel-2); color: var(--text); border: 
 .slot-status { color: #c9cdd3; font-size: 14px; min-height: 1.5em; }
 .slot-status.ok { color: var(--ok); }
 .slot-status.error { color: #ff9a9a; }
+.slot-status.warn { color: #ffc266; }
 .slot-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .slot-review { margin-top: 12px; }
 /* Code editor: a transparent textarea over a highlighted copy, with line numbers */
@@ -268,3 +269,20 @@ select { font: inherit; background: var(--panel-2); color: var(--text); border: 
   .arena-bar { gap: 6px; }
 }
 .slot-review-bar .primary.pending { box-shadow: 0 0 0 3px rgba(255, 200, 80, 0.7); }
+
+/* Class tournament */
+.tournament { max-width: 1100px; margin: 0 auto; padding: 20px 16px; }
+.tournament h2 { margin: 16px 0 8px; }
+.tournament-load, .tournament-run { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 12px 0; }
+.tournament-drop { border: 2px dashed var(--line); border-radius: 12px; padding: 18px; text-align: center; color: var(--muted); }
+.tournament-drop.over { border-color: var(--ok); color: var(--text); }
+.tournament-robots, .tournament-results { overflow-x: auto; margin: 12px 0; }
+.tournament table { border-collapse: collapse; min-width: 420px; }
+.tournament th, .tournament td { text-align: left; padding: 4px 12px 4px 0; border-bottom: 1px solid var(--line); }
+.tournament td.error { color: #ff9a9a; }
+.tournament td { white-space: nowrap; }
+
+/* Wide editor and larger code text (workshop) */
+.slot.wide { grid-column: 1 / -1; }
+.slot.wide .code-editor { height: 560px; }
+body.big-code .code-editor { --code-font: 16px/1.5 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; }
