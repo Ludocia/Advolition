@@ -242,7 +242,33 @@ new MyRobot();
         const reviewBar = el('div', 'slot-review-bar');
         const apply = el('button', 'primary', 'Apply changes');
         const hint = el('span', 'hint', 'Read the code before it fights. Edits apply to this slot; save it as a new card to share them. Tab indents; press Esc, then Tab, to leave the editor.');
-        reviewBar.append(apply, hint);
+        // A wider editor (the slot takes the whole row) and larger code text, for
+        // small screens and projectors. Both are remembered in this browser.
+        const wide = el('button', '', 'Wide editor');
+        wide.title = 'Give this robot\'s code the whole width of the page';
+        wide.setAttribute('aria-pressed', 'false');
+        wide.onclick = () => {
+            const on = !root.classList.contains('wide');
+            root.classList.toggle('wide', on);
+            wide.setAttribute('aria-pressed', String(on));
+            wide.textContent = on ? 'Narrow editor' : 'Wide editor';
+        };
+        const bigger = el('button', '', 'Larger text');
+        bigger.title = 'Make the code text larger (for every slot)';
+        bigger.onclick = () => {
+            const on = !document.body.classList.contains('big-code');
+            document.body.classList.toggle('big-code', on);
+            try {
+                localStorage.setItem('advolition.bigCode', on ? '1' : '');
+            }
+            catch (e) { /* not remembered */ }
+            document.querySelectorAll('.slot-review-bar .text-size').forEach(b => b.textContent = on ? 'Smaller text' : 'Larger text');
+            document.querySelectorAll('.slot-editor').forEach(e => CodeEditor.refresh(e));
+        };
+        bigger.classList.add('text-size');
+        if (document.body.classList.contains('big-code'))
+            bigger.textContent = 'Smaller text';
+        reviewBar.append(apply, wide, bigger, hint);
         // Apply sits above the editor, where it can be seen without scrolling.
         review.append(reviewBar, CodeEditor.attach(editor));
         // Say so when the editor holds changes that aren't applied yet.
@@ -298,6 +324,7 @@ new MyRobot();
             if (!code)
                 return;
             download(new Blob([code], { type: 'text/javascript' }), `${fileName(code)}.js`);
+            setStatus(i, `Script saved as ${fileName(code)}.js (in your downloads).`, 'ok');
         };
         clear.onclick = () => { if (confirm('Remove this robot from the workshop?'))
             clearSlot(i); };
@@ -306,7 +333,7 @@ new MyRobot();
     function applyEdits(i) {
         const code = views[i].editor.value;
         if (!code.trim()) {
-            clearSlot(i);
+            setStatus(i, 'The code is empty, so nothing was applied (your robot is still here). To remove the robot, use Clear.', 'error');
             return;
         }
         const changed = code !== slots[i].code, edited = changed || / \(edited\)$/.test(slots[i].source);
@@ -459,6 +486,15 @@ new Wanderer();`;
         v.editor.value = code;
         CodeEditor.refresh(v.editor);
     }
+    // The game's item names, for spotting a misspelled one in a program.
+    let knownItems = [];
+    function itemNames() {
+        if (!knownItems.length) {
+            const world = new GaiaData();
+            knownItems = [...world.items, ...world.treasures].map(item => item.name);
+        }
+        return knownItems;
+    }
     function setStatus(i, text, kind = '') {
         const s = views[i].status;
         s.textContent = text;
@@ -524,10 +560,23 @@ new Wanderer();`;
             code = code.toWellFormed();
         slots[i] = { code, source };
         save();
-        // A card field the game doesn't know is probably misspelled (@nmae).
-        for (const warning of Cards.fieldWarnings(code))
-            message += ' ' + warning;
+        // A card field the game doesn't know is probably misspelled (@nmae), and
+        // some mistakes in the code show before it runs (new drop, 'Scaner').
+        const warnings = Cards.fieldWarnings(code);
+        const lint = SandboxedBot.lint(code, itemNames());
+        lint.slice(0, 3).forEach(l => warnings.push(`Line ${l.line}: ${l.message}`));
+        if (lint.length > 3)
+            warnings.push(`(and ${lint.length - 3} more like this)`);
+        if (warnings.length && kind === 'ok') {
+            message = message.replace(/\.$/, '') + ', but check this: ' + warnings.join(' ');
+            kind = 'warn';
+        }
+        else
+            for (const warning of warnings)
+                message += ' ' + warning;
         setStatus(i, message, kind);
+        if (lint.length && showLine && !views[i].review.hidden)
+            CodeEditor.goToLine(views[i].editor, lint[0].line);
         render(i);
         updateBattleButton();
         const check = checkProgram(i, showLine, trial);
@@ -546,6 +595,11 @@ new Wanderer();`;
     // ------------------------------------------------------------------------
     // Loading cards and scripts.
     // ------------------------------------------------------------------------
+    // A robot script defines a class that extends Program, or a plain function run(myData).
+    function looksLikeRobot(text) {
+        return /extends\s+Program/.test(text) || /\bfunction\s+run\s*\(/.test(text);
+    }
+    Workshop.looksLikeRobot = looksLikeRobot;
     async function loadFile(i, file) {
         const change = changes[i] = (changes[i] || 0) + 1;
         const stale = () => changes[i] !== change;
@@ -575,8 +629,8 @@ new Wanderer();`;
             const text = await file.text();
             if (stale())
                 return;
-            if (!/extends\s+Program/.test(text)) {
-                setStatus(i, `${file.name} doesn't look like a robot script: it should define a class that extends Program.`, 'error');
+            if (!looksLikeRobot(text)) {
+                setStatus(i, `${file.name} doesn't look like a robot script: it should define a class that extends Program, or a function run(myData).`, 'error');
                 return;
             }
             setSlot(i, text, `Script: ${file.name}`, 'Script loaded.', 'ok', false, true);
@@ -591,6 +645,7 @@ new Wanderer();`;
         ['gatherer.js,prospector.js,bounty-hunter.js', 'Gatherer + Prospector + Bounty Hunter'],
     ];
     Workshop.LESSONS = [
+        { file: 'lesson0-first-steps.js', title: '0. First steps: plain JavaScript' },
         { file: 'lesson1-explorer.js', title: '1. Explorer: scan and explore' },
         { file: 'lesson2-collector.js', title: '2. Collector: take items, bank them' },
         { file: 'lesson3-patroller.js', title: '3. Patroller: find new items' },

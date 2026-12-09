@@ -128,6 +128,7 @@
         <div class="workshop-actions">
           <select id="workshop-tutorial" aria-label="Load a tutorial lesson" onchange="Workshop.loadLesson(this.value); this.value = ''">
             <option value="">Tutorial lessons…</option>
+            <option value="lesson0-first-steps.js">0. First steps: plain JavaScript</option>
             <option value="lesson1-explorer.js">1. Explorer: scan and explore</option>
             <option value="lesson2-collector.js">2. Collector: take items, bank them</option>
             <option value="lesson3-patroller.js">3. Patroller: find new items</option>
@@ -137,11 +138,37 @@
           </select>
           <button id="workshop-reference" onclick="Reference.toggle()" aria-expanded="false" title="Built-in functions your robot can use">Helpers</button>
           <button id="workshop-samples" onclick="Workshop.loadSamples()">Add sample robots</button>
+          <a class="button" href="#tournament" title="For a class or club: rank many robots by playing them against each other">Class tournament</a>
           <button id="workshop-battle" class="primary big" onclick="startBattle()">Start battle</button>
         </div>
       </div>
       <p id="workshop-message" class="message"></p>
       <div id="slots" class="slots"></div>
+    </section>
+
+    <!-- The class tournament -->
+    <section id="screen-tournament" class="screen" hidden>
+      <div class="tournament">
+        <a class="button" href="#workshop">← Back to the workshop</a>
+        <h2>Class tournament</h2>
+        <p>For a class or a club: load everyone's robots (card images or <code>.js</code> scripts, as many as you like), and the game plays them against each other in groups, round after round, on the same maps every time, then ranks them. Everything runs in this browser: nothing is uploaded.</p>
+        <div class="tournament-load">
+          <label class="button">Add robots… <input type="file" id="tournament-files" multiple accept=".js,.png,.jpg,.jpeg,.webp,image/*,text/javascript" hidden></label>
+          <button id="tournament-samples">Add the sample robots</button>
+          <button id="tournament-clear">Remove all</button>
+        </div>
+        <div id="tournament-drop" class="tournament-drop">Or drop card images and scripts here, many at once.</div>
+        <div id="tournament-robots" class="tournament-robots"></div>
+        <div class="tournament-run">
+          <label>Battles per robot <select id="tournament-games"><option value="4">4</option><option value="8" selected>8</option><option value="16">16</option><option value="32">32</option></select></label>
+          <label>Robots per battle <select id="tournament-size"><option value="4" selected>4</option><option value="3">3</option><option value="2">2 (one-on-one)</option></select></label>
+          <button id="tournament-start" class="primary">Start tournament</button>
+          <button id="tournament-stop" class="danger">Stop</button>
+          <span id="tournament-plan" class="hint"></span>
+        </div>
+        <p id="tournament-status" class="message"></p>
+        <div id="tournament-results" class="tournament-results"></div>
+      </div>
     </section>
 
     <!-- How to play: the README, shown as a page -->
@@ -175,11 +202,11 @@
         <button id="skip" onclick="skipToEvent()" title="Play on to the next kill, raid or big bank">Skip to next event</button>
         <label title="Draw each robot's planned route and notes (from this.show in its program), and what it says"><input type="checkbox" id="show-plans" checked onchange="Game.showPlans = this.checked"> Show plans</label>
         <button id="logs" onclick="downloadLogs()">Download logs</button>
-        <span class="bench-controls" title="Play several battles without animation and compare the robots">
-          <span class="bench-label">Test bench:</span>
+        <span class="bench-controls" title="Play several battles between the robots in this battle, without animation, and compare them (Test against, in the workshop, tests one robot against sample robots)">
+          <span class="bench-label">Bench these robots:</span>
           <button id="bench-run" onclick="runBenchFromControls()">Run</button>
           <select id="bench-count" aria-label="Number of test battles"><option value="10">10 battles</option><option value="25">25 battles</option><option value="50">50 battles</option></select>
-          <label><input type="checkbox" id="bench-same"> Same maps</label>
+          <label><input type="checkbox" id="bench-same" checked> Same maps</label>
         </span>
       </div>
       <div id="arena-empty" class="message big" hidden>
@@ -226,6 +253,7 @@
   <script src="Code/dist/reference.js"></script>
   <script src="Code/dist/workshop.js"></script>
   <script src="Code/dist/help.js"></script>
+  <script src="Code/dist/tournament.js"></script>
   <script src="Code/dist/main.js"></script>
 </body>
 
