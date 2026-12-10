@@ -1,0 +1,8 @@
+{
+  "name": "advolition-python-tools",
+  "private": true,
+  "description": "Test tools for the Python robot library (Pyodide in Node and in Chromium via Playwright)",
+  "dependencies": {
+    "pyodide": "0.27.7"
+  }
+}
