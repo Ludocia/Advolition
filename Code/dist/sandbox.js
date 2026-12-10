@@ -34,6 +34,9 @@ class SandboxedBot {
     static timeLimitMs = 1000;
     worker;
     isStopped = false;
+    isPython = false; // a Python program, run with Pyodide
+    code = '';
+    timedOut = false;
     nextRequestID = 0;
     pending = new Map();
     constructor(worker) {
@@ -58,6 +61,8 @@ class SandboxedBot {
      * seed plays out the same way even for programs that use randomness.
      */
     static async load(code, seed = Math.floor(Math.random() * 4294967296)) {
+        if (SandboxedBot.isPython(code))
+            return SandboxedBot.startPython(code, seed);
         // Catch syntax errors first, with their line number, without running anything.
         const syntax = await SandboxedBot.findSyntaxError(code);
         if (syntax)
@@ -69,6 +74,9 @@ class SandboxedBot {
      * error's message and line (and column), or null if the code parses.
      */
     static async findSyntaxError(code) {
+        // Python is checked when it loads (load() reports the line).
+        if (SandboxedBot.isPython(code))
+            return null;
         // new Function only parses the code; it never runs it.
         try {
             new Function(code);
@@ -214,6 +222,8 @@ class SandboxedBot {
     // capitals, and an item name that isn't an item. `itemNames` are the
     // game's item names. Each comes with its line.
     static lint(code, itemNames = []) {
+        if (SandboxedBot.isPython(code))
+            return []; // these checks are for JavaScript
         const found = [];
         const lines = code.split('\n');
         const distance = (a, b) => {
@@ -299,6 +309,19 @@ class SandboxedBot {
     }
     // A plain-words hint for a common error while a program runs, or ''.
     static runtimeHint(error) {
+        // Python
+        const unbound = error.match(/UnboundLocalError: cannot access local variable '([^']+)'/);
+        if (unbound)
+            return `To change a variable made outside run (such as ${unbound[1]} = ${unbound[1]} + 1), write "global ${unbound[1]}" as the first line inside run.`;
+        const pyName = error.match(/NameError: name '([^']+)' is not defined/);
+        if (pyName)
+            return `Is "${pyName[1]}" spelled right? Names are case-sensitive. The helpers and actions (Scan, Move, find_path, best_item...) come from "from advolition import *" at the top of the file.`;
+        if (/'NoneType' object (is not subscriptable|has no attribute)/.test(error))
+            return 'Something on that line is None: a helper found nothing (best_item, nearest_tile and others return None then). Check with "if x is not None:" before using it.';
+        if (/object is not callable/.test(error))
+            return 'Something on that line is used as a function but isn\'t one: check for a missing or extra ( ), or a variable with the same name as a function.';
+        if (/^.*no field named/.test(error))
+            return '';
         const undefinedName = error.match(/(\S+) is not defined/);
         if (undefinedName)
             return `Is "${undefinedName[1]}" spelled right? Names are case-sensitive; the actions are Scan, Move, Take, Drop, Equip, Unequip, Attack and Say.`;
@@ -360,6 +383,7 @@ class SandboxedBot {
         return new Promise((resolve) => {
             const timer = setTimeout(() => {
                 this.pending.delete(id);
+                this.timedOut = true;
                 this.stop();
                 resolve({ error: `Program stopped: took longer than ${SandboxedBot.timeLimitMs} ms` });
             }, SandboxedBot.timeLimitMs);
@@ -374,7 +398,12 @@ class SandboxedBot {
         if (this.isStopped)
             return;
         this.isStopped = true;
-        this.worker.terminate();
+        // A Python worker that finished cleanly is kept for the next battle
+        // with the same code, so it needn't start Python again.
+        if (this.isPython && !this.timedOut && this.pending.size === 0)
+            SandboxedBot.keepPython(this.code, this.worker);
+        else
+            this.worker.terminate();
         // Answer any request still waiting so the game never stalls.
         this.pending.forEach((reply) => reply({}));
         this.pending.clear();
@@ -383,6 +412,198 @@ class SandboxedBot {
      * The code that runs inside the worker: the action classes a program can
      * use, plus a small message handler that loads the program and calls run().
      */
+    // Cuts a worker off from everything but its messages with the game.
+    static lockdownSource() {
+        return `for (const name of ['BroadcastChannel', 'indexedDB', 'caches', 'Worker', 'SharedWorker',
+        'fetch', 'XMLHttpRequest', 'WebSocket', 'WebTransport', 'EventSource', 'importScripts']) {
+    for (let o = self; o; o = Object.getPrototypeOf(o)) {
+        try { delete o[name]; } catch (e) {}
+    }
+    try { Object.defineProperty(self, name, { value: undefined, writable: false, configurable: false }); } catch (e) {}
+}
+for (let o = self.navigator; o; o = Object.getPrototypeOf(o)) {
+    try { delete o.locks; } catch (e) {}
+    try { delete o.storage; } catch (e) {}
+}`;
+    }
+    // ------------------------------------------------------------------
+    // Python robots, run with Pyodide (Code/vendor/pyodide) and the
+    // advolition library (Python/advolition.py).
+    // ------------------------------------------------------------------
+    // A program is Python if it defines a function with def (as no JavaScript
+    // can), or imports the library.
+    static isPython(code) {
+        return /^[ \t]*def[ \t]+\w+[ \t]*\([^)]*\)[ \t]*:/m.test(code) || /^[ \t]*(?:from|import)[ \t]+advolition\b/m.test(code);
+    }
+    // Starting Python takes a second or two (longer the first time, while
+    // the browser downloads it), so a Python program gets longer to load.
+    static pythonLoadLimitMs = 60000;
+    static pythonLibrary = null;
+    static idlePython = [];
+    static pythonKept = 4; // idle Python workers kept, at most
+    static pythonKeptMs = 180000; // and for how long
+    static loadPythonLibrary() {
+        if (!SandboxedBot.pythonLibrary) {
+            SandboxedBot.pythonLibrary = fetch('Python/advolition.py').then(r => {
+                if (!r.ok)
+                    throw new Error(r.statusText);
+                return r.text();
+            }).catch(e => { SandboxedBot.pythonLibrary = null; throw new Error("the Python library couldn't be loaded (Python robots need the game's own site, not a page opened from a file)."); });
+        }
+        return SandboxedBot.pythonLibrary;
+    }
+    static keepPython(code, worker) {
+        worker.onmessage = null;
+        const kept = { code, worker, timer: 0 };
+        kept.timer = setTimeout(() => {
+            worker.terminate();
+            SandboxedBot.idlePython = SandboxedBot.idlePython.filter(k => k !== kept);
+        }, SandboxedBot.pythonKeptMs);
+        SandboxedBot.idlePython.push(kept);
+        while (SandboxedBot.idlePython.length > SandboxedBot.pythonKept) {
+            const old = SandboxedBot.idlePython.shift();
+            clearTimeout(old.timer);
+            old.worker.terminate();
+        }
+    }
+    static takePython(code) {
+        const i = SandboxedBot.idlePython.findIndex(k => k.code === code);
+        if (i < 0)
+            return null;
+        const [kept] = SandboxedBot.idlePython.splice(i, 1);
+        clearTimeout(kept.timer);
+        return kept.worker;
+    }
+    static async startPython(code, seed) {
+        const lib = await SandboxedBot.loadPythonLibrary();
+        let worker = SandboxedBot.takePython(code);
+        if (!worker) {
+            const url = URL.createObjectURL(new Blob([SandboxedBot.pythonWorkerSource()], { type: 'text/javascript' }));
+            worker = new Worker(url);
+            URL.revokeObjectURL(url);
+        }
+        const w = worker;
+        return new Promise((resolve, reject) => {
+            const fail = (reason) => {
+                clearTimeout(timer);
+                w.terminate();
+                reject(new Error(reason));
+            };
+            const timer = setTimeout(() => fail(`Python took longer than ${SandboxedBot.pythonLoadLimitMs / 1000} seconds to start.`), SandboxedBot.pythonLoadLimitMs);
+            w.onmessage = (event) => {
+                if (!event.data || event.data.type !== 'loaded')
+                    return;
+                if (event.data.error)
+                    fail(event.data.error);
+                else {
+                    clearTimeout(timer);
+                    const bot = new SandboxedBot(w);
+                    bot.isPython = true;
+                    bot.code = code;
+                    resolve(bot);
+                }
+            };
+            w.onerror = (event) => {
+                event.preventDefault();
+                fail(`Python couldn't start: ${event.message}`);
+            };
+            w.postMessage({ type: 'load', code, seed, lib });
+        });
+    }
+    // The worker for a Python program: the same classes and helpers as a
+    // JavaScript program gets (the Python library calls them), and Pyodide.
+    // Pyodide is loaded first, since it needs fetch and importScripts; then
+    // the worker is locked down as usual before the program runs.
+    static pythonWorkerSource() {
+        const pyodide = new URL('Code/vendor/pyodide/', document.baseURI).href;
+        const js = SandboxedBot.workerSource();
+        const shared = js.slice(0, js.indexOf('// -- lockdown --'));
+        return `${shared}
+Object.assign(self, { Vector, Action, Attack, Move, Take, Drop, Equip, Unequip, Scan, Say, Program });
+importScripts(${JSON.stringify(pyodide + 'pyodide.js')});
+
+let py = null, turn = null, run = null;
+
+// A Python error as { message, line }: its last line (such as
+// "NameError: name 'x' is not defined") and the program line it happened on.
+function describePython(e) {
+    let text;
+    try { text = String(e && e.message !== undefined ? e.message : e); } catch (e2) { text = 'an error that could not be shown as text'; }
+    const frames = [...text.matchAll(/File "robot\\.py", line (\\d+)/g)];
+    const lines = text.trim().split('\\n');
+    return { message: lines[lines.length - 1], line: frames.length ? Number(frames[frames.length - 1][1]) : 0 };
+}
+
+const TURN = \`
+import sys, js, random
+from pyodide.ffi import JsProxy, to_js
+sys.modules.pop('advolition', None)
+import advolition
+# Errors are caught here and described briefly (type, message, the line in
+# the program), which is much quicker than passing them out as JavaScript
+# errors: a robot whose run fails every tick would slow the battle down.
+def _turn(run, data):
+    try:
+        action = run(advolition._wrap(data))
+        if action is not None and not isinstance(action, JsProxy):
+            raise TypeError(f"run returned {action!r}, which isn't an action: return Scan(), Move(step), Take(item) and so on")
+    except Exception as e:
+        line, tb = 0, e.__traceback__
+        while tb is not None:
+            if tb.tb_frame.f_code.co_filename == 'robot.py':
+                line = tb.tb_lineno
+            tb = tb.tb_next
+        text = f'{type(e).__name__}: {e}'
+        if isinstance(e, NameError) and getattr(e, 'name', None):
+            import difflib, builtins
+            close = difflib.get_close_matches(e.name, list(run.__globals__) + dir(builtins), 1)
+            if close:
+                text += f'. Did you mean {close[0]}?'
+        return to_js([None, None, text + (f' (line {line})' if line else '')])
+    shown = advolition._shown
+    return to_js([action, to_js(shown, dict_converter=js.Object.fromEntries) if shown is not None else None, None])
+_turn\`;
+
+self.onmessage = async (event) => {
+    const message = event.data;
+    if (message.type === 'load') {
+        let error = null;
+        try {
+            if (!py) {
+                py = await loadPyodide({ indexURL: ${JSON.stringify(pyodide)}, env: { PYTHONHASHSEED: '0' } });
+                ${SandboxedBot.lockdownSource()}
+            }
+            py.FS.writeFile('/home/pyodide/advolition.py', message.lib);
+            py.runPython('import random; random.seed(' + (message.seed >>> 0) + ')');
+            turn = py.runPython(TURN);
+            const ns = py.globals.get('dict')();
+            ns.set('__name__', '__robot__');
+            try {
+                py.runPython(message.code, { globals: ns, filename: 'robot.py' });
+            } catch (e) {
+                const d = describePython(e);
+                throw new Error((d.line ? 'its program has an error on line ' + d.line + ':\\n' : 'its program has an error:\\n') + d.message);
+            }
+            run = ns.get('run');
+            if (!run || !py.runPython('callable(run)', { globals: ns }))
+                error = "its program has no run(my) function (it must be called run, all in small letters), so it would do nothing.";
+        } catch (e) {
+            error = e && e.message ? e.message : String(e);
+        }
+        self.postMessage({ type: 'loaded', error: error });
+    } else if (message.type === 'run') {
+        try {
+            const [action, shown, failure] = turn(run, message.myData);
+            if (failure) self.postMessage({ type: 'decision', id: message.id, error: failure });
+            else self.postMessage({ type: 'decision', id: message.id, action: action === null ? undefined : action, shown: shown === undefined ? null : shown });
+        } catch (e) {
+            const d = describePython(e);
+            self.postMessage({ type: 'decision', id: message.id, error: d.line ? d.message + ' (line ' + d.line + ')' : d.message });
+        }
+    }
+};
+`;
+    }
     static workerSource() {
         const api = [Vector, Action, Attack, Move, Take, Drop, Equip, Unequip, Scan, Say, Program]
             .map((apiClass) => apiClass.toString())
@@ -406,17 +627,8 @@ ${helperSource}
 // no channels shared with other robots' workers (BroadcastChannel, storage,
 // locks), no new workers, and no network. Each name is removed from the
 // worker's global object and its prototypes, then pinned to undefined.
-for (const name of ['BroadcastChannel', 'indexedDB', 'caches', 'Worker', 'SharedWorker',
-        'fetch', 'XMLHttpRequest', 'WebSocket', 'WebTransport', 'EventSource', 'importScripts']) {
-    for (let o = self; o; o = Object.getPrototypeOf(o)) {
-        try { delete o[name]; } catch (e) {}
-    }
-    try { Object.defineProperty(self, name, { value: undefined, writable: false, configurable: false }); } catch (e) {}
-}
-for (let o = self.navigator; o; o = Object.getPrototypeOf(o)) {
-    try { delete o.locks; } catch (e) {}
-    try { delete o.storage; } catch (e) {}
-}
+// -- lockdown --
+${SandboxedBot.lockdownSource()}
 
 let program = null;
 

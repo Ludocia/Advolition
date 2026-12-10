@@ -1,5 +1,18 @@
+# @name First Steps Py
+# @description Tutorial lesson 0 in Python: visit the corners, then go home.
+# @designer Advolition
+# @version 1.0
+#
 # Tutorial lesson 0 in Python: visit the four corners, scanning as you go,
-# and go home near the end of the game.
+# and go home near the end of the game. It plays exactly like the
+# JavaScript lesson 0.
+#
+# TRY THIS
+# - Change scan_every from 4 to 2, or 8, and watch the small map in the
+#   robot's panel fill in faster or slower.
+# - Add places to the list, such as Pos(12, 12) (the middle of the map).
+# - Change 1500 in step 3 to 300. Does the robot still get home in time?
+
 from advolition import *
 
 turns = 0           # variables made outside run keep their values between turns

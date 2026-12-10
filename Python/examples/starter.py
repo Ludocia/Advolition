@@ -1,5 +1,17 @@
-# A short first Python robot built from the library's steps: equip, bank,
-# pick things up, fetch the best item there's time for, and explore.
+# @name Py Starter
+# @description A first Python robot, built from the library's one-line steps.
+# @designer Advolition
+# @version 1.0
+#
+# A short first Python robot: equip, bank, pick things up, fetch the best
+# item there's time for, and explore.
+#
+# TRY THIS
+# - Give it your own @name and @designer above, then Save as card.
+# - Add relock(my) to the first line of steps (after bank) and use Test
+#   against: does re-locking your pile help?
+# - Pass min_worth=10 to best_item, so it skips cheap items.
+
 from advolition import *
 
 memory = Memory()

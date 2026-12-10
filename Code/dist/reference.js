@@ -178,7 +178,7 @@ var Reference;
         search.type = 'search';
         search.placeholder = 'Search, e.g. "item", "home", "fight"';
         search.setAttribute('aria-label', 'Search the helpers');
-        const intro = el('p', 'hint', 'Built-in functions your robot can call. They cost no game time. Copy an example into your code. More in How to play → Helpers.');
+        const intro = el('p', 'hint', 'Built-in functions your robot can call. They cost no game time. Copy an example into your code. More in How to play → Helpers. In Python, the same helpers have snake_case names (findPath is find_path): see How to play → Python robots.');
         const names = el('pre', 'reference-example reference-names', 'In the examples:\nconst me = myData.robots[myData.myID];\nconst here = new Vector(me.pos.x, me.pos.y);\nconst home = new Vector(me.nest.x, me.nest.y);\nconst atHome = here.isEqualTo(home);');
         const list = el('div', 'reference-list');
         let group = '';

@@ -1,6 +1,13 @@
+# @name Py Strategist
+# @description Tutorial lesson 6 in Python: collect, bank, re-lock, raid and race for hub prizes.
+# @designer Advolition
+# @version 1.0
+#
 # Tutorial lesson 6 (Strategist) in Python, written with the library's
 # one-line steps: collect, bank, re-lock, raid, race for hub prizes, and
-# fight back only when it would win.
+# fight back only when it would win. It plays exactly like the JavaScript
+# lesson 6.
+
 from advolition import *
 
 turns = 0

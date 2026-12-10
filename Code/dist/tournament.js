@@ -40,8 +40,24 @@ var Tournament;
         return candidate;
     }
     async function add(file, code) {
-        const syntax = await SandboxedBot.findSyntaxError(code);
-        entries.push({ name: uniqueName(Cards.describe(code).name), file, code, problem: syntax ? `line ${syntax.line}: ${syntax.message}` : '' });
+        let problem = '';
+        if (SandboxedBot.isPython(code)) {
+            // Python is only checked by loading it (which starts Python: a
+            // few seconds the first time).
+            setStatus(`Checking ${file} (Python)…`);
+            try {
+                (await SandboxedBot.load(code)).stop();
+            }
+            catch (e) {
+                problem = (e instanceof Error ? e.message : String(e)).replace(/^its program has an error on line (\d+):\s*/, 'line $1: ').replace(/^its program /, 'it ');
+            }
+        }
+        else {
+            const syntax = await SandboxedBot.findSyntaxError(code);
+            if (syntax)
+                problem = `line ${syntax.line}: ${syntax.message}`;
+        }
+        entries.push({ name: uniqueName(Cards.describe(code).name), file, code, problem });
     }
     async function addFiles(files) {
         setStatus(`Reading ${files.length} ${files.length === 1 ? 'file' : 'files'}…`);
@@ -159,15 +175,24 @@ var Tournament;
                 const seed = 5000 + round * 100 + g;
                 rng.setSeed(seed);
                 const game = new Game(new GaiaData(), 10000);
-                try {
-                    for (const i of group)
-                        game.addRobot(await SandboxedBot.load(ready[i].code, rng.getUniformInt(0, 2147483647)), ready[i].name, true);
+                // A robot that can't load (rare: problems are found when robots
+                // are added) sits this battle out; the others still play.
+                const playing = [];
+                for (const i of group) {
+                    const seed = rng.getUniformInt(0, 2147483647);
+                    try {
+                        game.addRobot(await SandboxedBot.load(ready[i].code, seed), ready[i].name, true);
+                        playing.push(i);
+                    }
+                    catch (e) {
+                        ready[i].problem = e instanceof Error ? e.message : String(e);
+                    }
                 }
-                catch (e) {
+                if (playing.length < 2) {
                     game.stop();
-                    setStatus(`A robot couldn't battle: ${e instanceof Error ? e.message : e}`, 'error');
                     continue;
                 }
+                group.splice(0, group.length, ...playing);
                 let ticks = 0;
                 while (game.gameTime > 0) {
                     await game.run(false);

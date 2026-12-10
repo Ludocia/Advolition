@@ -2,7 +2,7 @@
 
 `advolition.py` is a Python library for writing Advolition robots in Python. It runs in the browser with [Pyodide](https://pyodide.org) (real Python compiled to WebAssembly), alongside the JavaScript robots.
 
-**Status: the library works, but the game doesn't load Python robots yet.** The workshop, arena, Test against and the class tournament still take JavaScript only. The library has been tested by playing full battles in the real game engine with a test harness. The Python port of tutorial lesson 6 ([examples/strategist.py](examples/strategist.py)) scored exactly the same as the JavaScript lesson on every map tried (522, 667, 238 and 494 on maps 300–303).
+Python robots play in the game like JavaScript ones: load one from the workshop's **Tutorial lessons** menu (the three examples below) or as a `.py` script or card, then battle, Test against, or enter it in the class tournament. The game runs Python with the copy of Pyodide in [Code/vendor/pyodide](../Code/vendor/pyodide), so nothing is loaded from other sites. The Python port of tutorial lesson 6 ([examples/strategist.py](examples/strategist.py)) scores exactly the same as the JavaScript lesson on every map tried (522, 667, 238 and 494 on maps 300–303).
 
 ## A Python robot
 
@@ -110,12 +110,13 @@ Measured on a 4-core cloud machine, in Chromium:
 
 Code students write themselves runs about 20 times slower in Python than in JavaScript (a route search written in Python took 3.3 ms instead of 0.15 ms), so heavy loops can reach the game's limit of 1 second per decision sooner.
 
-## What's left to make Python playable in the game
+## How the game runs Python robots
 
-- Load Pyodide in the robot worker for `.py` scripts, and host the Pyodide files with the game.
-- Workshop: a language choice for new robots, Python syntax checking and error hints, Python lessons.
-- Keep Python loaded between battles, so Test against and the tournament don't pay the start-up time for every battle.
-- Same results every time: `PYTHONHASHSEED=0`, and `random` seeded per robot (the test harness already does both).
+- Code with a `def` line, or that imports `advolition`, is Python.
+- Each Python robot gets its own worker, like a JavaScript robot. Pyodide starts first (it needs to download files), then the worker is locked down the same way (no network, storage or other workers) before the robot's code runs.
+- A worker that finishes a battle cleanly is kept for a few minutes, for the next battle with exactly the same code. So a 10-battle Test against starts Python once. Workers are never shared between different code, so one robot can't change Python for another.
+- Every load starts the robot afresh: the library is imported again, `random` is seeded per robot, and `PYTHONHASHSEED` is 0, so the same code always plays the same way.
+- Errors inside `run` are caught in Python and reported as `Type: message (line N)`, which costs little even for a robot that fails every turn.
 
 ## Testing the library
 

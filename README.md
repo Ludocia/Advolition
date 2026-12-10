@@ -260,7 +260,7 @@ Seven tutorial robots teach robot programming one idea at a time. Each is a comp
 (Mean score over 32 games against Gatherer, Prospector and Bounty Hunter, every robot in every seat.) Lesson 6 is a good robot to make your own. The workshop's **New robot** template scores between lessons 5 and 6, with steps in the same style.
 
 ## Programming your robot
-A program file must define a class that extends `Program`, give it a `run` method that takes the robot's scan data and returns an action, and end with an expression that creates an instance of the class. (A plain `function run(myData)` works too: see below.)
+A program file must define a class that extends `Program`, give it a `run` method that takes the robot's scan data and returns an action, and end with an expression that creates an instance of the class. (A plain `function run(myData)` works too: see below. Robots can also be written in Python: see "Python robots".)
 
 Here is the most basic "Hello world!" program:
 ```javascript
@@ -441,6 +441,35 @@ If you call a helper with the wrong kind of argument, it throws an error that sa
 ### Showing your robot's plan
 `this.show(target, note)`, called inside your program's `run`, tells the arena what your robot is up to. With **Show plans** ticked, the arena draws the route from your robot to `target` (as far as your robot knows the way) and `note` above it, such as `this.show(best.pos, 'Ruby')` or `this.show(home, 'home')`. The plan stays until you call `show` again; `this.show(null)` clears it. Notes longer than 40 characters are cut short with an ellipsis. If `target` isn't a position on the map, the robot's log says so (once). It only changes what spectators see, not how the game plays. The template and the tutorial lessons call it in their `goTo` method.
 
+## Python robots
+Robots can also be written in Python. A Python robot is a file with a function `run(my)` that returns one action each turn, using the `advolition` library:
+
+```python
+from advolition import *
+
+memory = Memory()
+
+def run(my):
+    memory.update(my)
+    action = gear_up(my) or bank(my) or pick_up_here(my, memory=memory)
+    if action:
+        return action
+    if time_to_go_home(my):
+        return go_to(my, home(my), 'home')
+    best = best_item(my, memory=memory)
+    if best is not None and has_time(my, best.pos, best.item.stats.bulk):
+        return go_to(my, best.pos, best.item.name)
+    return go_to(my, explore_target(my), 'explore')
+```
+
+- **Getting started:** the **Tutorial lessons** menu in the workshop has three Python robots: a first robot, lesson 0 and lesson 6 (Strategist). The lesson 0 and lesson 6 versions play exactly like the JavaScript lessons. Python robots battle, Test against, save as cards and scripts (`.py`), and play in the class tournament like any other robot, and they can play in the same battle as JavaScript robots.
+- **Names:** every helper has a Python name in snake_case with the same arguments (`find_path`, `best_item(my, min_worth=10, raid=True)`, `duel(my, robot).i_win`, `Memory()` with `memory.was_just_hit(my)`). Actions don't need `new`: `Scan()`, `Move(step)`, `Take(item)`. `show(target, note)` shows the plan. Python adds one-line steps for common jobs: `gear_up`, `bank`, `pick_up_here`, `relock`, `fire_back`, `go_to`, `explore_target`, `has_time` and `time_to_go_home`. The full list is in [Python/README.md](Python/README.md).
+- **The game data** reads either way, `my['gameTime']` or `my.gameTime`, with the game's own field names (camelCase, as in "myData" below). Positions can be `Pos(3, 4)`, a tuple `(3, 4)` or a position from the game data, and compare by tile: `here(my) == home(my)`.
+- **Variables** made outside `run` keep their values between turns. To change one inside `run`, write `global turns` first.
+- **Card fields** go in `#` comment lines at the top: `# @name Sparky`, `# @designer Ada`.
+- **Errors** show the line, as for JavaScript, with Python's own message (such as `NameError: name 'bestitem' is not defined. Did you mean best_item?`).
+- **Speed:** Python starts the first time a Python robot battles, which takes a few seconds (longer the very first time, while the browser downloads it: about 6 MB). It then stays ready for the next battle with the same code. A Python robot's turns take about twice as long as JavaScript's, so battles with Python robots run a little slower. Code you write yourself in Python runs much slower than in JavaScript, so heavy loops reach the 1-second limit per turn sooner.
+
 ## Debugging your robot
 - **The on-screen log** shows each robot's last 10 events. The same event repeated in a row is shown once with a count, such as `Scans the area ×12`.
 - **Download logs** saves every robot's complete log for the game as a text file. If your robot calls `this.show`, its notes are in there too, as `Plan:` lines each time the note changes, so you can read back what it meant to do.
@@ -536,6 +565,7 @@ Arrays indexed by element use 0 = Kinetic, 1 = Thermal, 2 = ElectroMagnetic.
 ## What changed for robot programs
 Rule changes sometimes change the data your program gets. Robots saved as cards keep their old code, so check this list if a robot that used to work starts logging program errors.
 
+- **Robots can be written in Python** (see "Python robots"), with the `advolition` library.
 - **A plain `function run(myData)` works**, without a class (see tutorial lesson 0). `show` can then be called without `this.`.
 - **A class without a `run` method is an error that says so** (such as `Run` written with a capital R), instead of the robot quietly doing nothing.
 - **"Program stopped" counts as an error** in Test against, and its failed actions after that aren't counted.

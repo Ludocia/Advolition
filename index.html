@@ -135,6 +135,9 @@
             <option value="lesson4-timekeeper.js">4. Timekeeper: be home at the end</option>
             <option value="lesson5-survivor.js">5. Survivor: fight or run</option>
             <option value="lesson6-strategist.js">6. Strategist: raid, defend, race</option>
+            <option value="python:starter.py">Python: a first robot</option>
+            <option value="python:lesson0_first_steps.py">Python: lesson 0, first steps</option>
+            <option value="python:strategist.py">Python: lesson 6, Strategist</option>
           </select>
           <button id="workshop-reference" onclick="Reference.toggle()" aria-expanded="false" title="Built-in functions your robot can use">Helpers</button>
           <button id="workshop-samples" onclick="Workshop.loadSamples()">Add sample robots</button>
@@ -153,7 +156,7 @@
         <h2>Class tournament</h2>
         <p>For a class or a club: load everyone's robots (card images or <code>.js</code> scripts, as many as you like), and the game plays them against each other in groups, round after round, on the same maps every time, then ranks them. Everything runs in this browser: nothing is uploaded.</p>
         <div class="tournament-load">
-          <label class="button">Add robots… <input type="file" id="tournament-files" multiple accept=".js,.png,.jpg,.jpeg,.webp,image/*,text/javascript" hidden></label>
+          <label class="button">Add robots… <input type="file" id="tournament-files" multiple accept=".js,.py,.png,.jpg,.jpeg,.webp,image/*,text/javascript,text/x-python" hidden></label>
           <button id="tournament-samples">Add the sample robots</button>
           <button id="tournament-clear">Remove all</button>
         </div>

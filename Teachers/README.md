@@ -10,7 +10,7 @@ Advolition is a free browser game where students write short JavaScript programs
 - [javascript-primer.md](javascript-primer.md): the JavaScript students meet in each lesson, for a quick review first.
 
 ## Who it's for
-- **Course:** an introductory programming course after a few weeks of any language, or AP Computer Science Principles. Lesson 0 is plain JavaScript (variables, if/else, arrays, objects, loops, functions). Lessons 1 to 6 use a class, `this` and short arrow functions such as `item => item.name === 'Scanner'`; the [primer](javascript-primer.md) covers them.
+- **Course:** an introductory programming course after a few weeks of any language, or AP Computer Science Principles. Lesson 0 is plain JavaScript (variables, if/else, arrays, objects, loops, functions). Lessons 1 to 6 use a class, `this` and short arrow functions such as `item => item.name === 'Scanner'`; the [primer](javascript-primer.md) covers them. Classes that know some Python can also write robots in Python (How to play → "Python robots"): the workshop's Tutorial lessons menu has a Python first robot and Python versions of lessons 0 and 6. The other lessons, the answer key and the worksheets are written for JavaScript.
 - **Age:** about 14 and up. The text reads at around grade 6 to 8; the code is the hard part.
 - **Content:** robots fire "Blasters" at each other and are "destroyed", then come back after a short wait. There's no blood or gore: robots are numbered coloured dots. Some sample robots are called Pirate and Bounty Hunter.
 

@@ -216,7 +216,7 @@ new MyRobot();
         const fileLabel = el('label', 'button', 'Load card or script');
         const file = el('input');
         file.type = 'file';
-        file.accept = 'image/*,.js,.txt,text/javascript,text/plain';
+        file.accept = 'image/*,.js,.py,.txt,text/javascript,text/x-python,text/plain';
         file.className = 'visually-hidden'; // still reachable with Tab, unlike `hidden`
         fileLabel.append(file);
         const newButton = el('button', '', 'New robot');
@@ -323,8 +323,9 @@ new MyRobot();
             const code = slots[i].code;
             if (!code)
                 return;
-            download(new Blob([code], { type: 'text/javascript' }), `${fileName(code)}.js`);
-            setStatus(i, `Script saved as ${fileName(code)}.js (in your downloads).`, 'ok');
+            const ext = SandboxedBot.isPython(code) ? 'py' : 'js';
+            download(new Blob([code], { type: ext === 'py' ? 'text/x-python' : 'text/javascript' }), `${fileName(code)}.${ext}`);
+            setStatus(i, `Script saved as ${fileName(code)}.${ext} (in your downloads).`, 'ok');
         };
         clear.onclick = () => { if (confirm('Remove this robot from the workshop?'))
             clearSlot(i); };
@@ -373,7 +374,7 @@ new MyRobot();
                     if (at && showLine && !views[i].review.hidden)
                         CodeEditor.goToLine(views[i].editor, Number(at[1]));
                     if (problem)
-                        setStatus(i, `${showLine ? 'Applied' : 'Loaded'}, but in a short trial run your robot hit an error: ${problem.entry}.${problem.hint} ` +
+                        setStatus(i, `${showLine ? 'Applied' : 'Loaded'}, but in a short trial run your robot hit an error: ${problem.entry}${/[.?!]$/.test(problem.entry) ? '' : '.'}${problem.hint} ` +
                             (problem.entry.startsWith('Program stopped')
                                 ? 'A robot whose turn takes that long is stopped and does nothing for the rest of the battle. Look for a loop that never ends.'
                                 : 'It can still battle, but it does nothing on every turn the error happens. The robot\'s log in the arena shows it too.'), 'error');
@@ -383,7 +384,12 @@ new MyRobot();
                 if (changes[i] !== change)
                     return;
                 broken[i] = true;
-                setStatus(i, `This robot can't battle because ${e instanceof Error ? e.message : e}`, 'error');
+                const text = e instanceof Error ? e.message : String(e);
+                setStatus(i, `This robot can't battle because ${text}`, 'error');
+                // A Python program's errors are found when it loads, with their line.
+                const at = text.match(/on line (\d+)/);
+                if (at && showLine && !views[i].review.hidden)
+                    CodeEditor.goToLine(views[i].editor, Number(at[1]));
             }
         }
         updateBattleButton();
@@ -595,9 +601,10 @@ new Wanderer();`;
     // ------------------------------------------------------------------------
     // Loading cards and scripts.
     // ------------------------------------------------------------------------
-    // A robot script defines a class that extends Program, or a plain function run(myData).
+    // A robot script defines a class that extends Program, or a plain function
+    // run(myData), or is a Python robot (def run(my)).
     function looksLikeRobot(text) {
-        return /extends\s+Program/.test(text) || /\bfunction\s+run\s*\(/.test(text);
+        return /extends\s+Program/.test(text) || /\bfunction\s+run\s*\(/.test(text) || SandboxedBot.isPython(text);
     }
     Workshop.looksLikeRobot = looksLikeRobot;
     async function loadFile(i, file) {
@@ -630,7 +637,7 @@ new Wanderer();`;
             if (stale())
                 return;
             if (!looksLikeRobot(text)) {
-                setStatus(i, `${file.name} doesn't look like a robot script: it should define a class that extends Program, or a function run(myData).`, 'error');
+                setStatus(i, `${file.name} doesn't look like a robot script: it should define a class that extends Program, or a function run(myData) (in Python: def run(my):).`, 'error');
                 return;
             }
             setSlot(i, text, `Script: ${file.name}`, 'Script loaded.', 'ok', false, true);
@@ -652,6 +659,9 @@ new Wanderer();`;
         { file: 'lesson4-timekeeper.js', title: '4. Timekeeper: be home at the end' },
         { file: 'lesson5-survivor.js', title: '5. Survivor: fight or run' },
         { file: 'lesson6-strategist.js', title: '6. Strategist: raid, defend, race' },
+        { file: 'python:starter.py', title: 'Python: a first robot' },
+        { file: 'python:lesson0_first_steps.py', title: 'Python: lesson 0, first steps' },
+        { file: 'python:strategist.py', title: 'Python: lesson 6, Strategist' },
     ];
     // Loads a tutorial lesson into the first empty slot and opens its code.
     async function loadLesson(file) {
@@ -666,10 +676,14 @@ new Wanderer();`;
             return;
         }
         try {
-            const response = await fetch(`Samples/tutorial/${file}`);
+            const python = file.startsWith('python:');
+            const response = await fetch(python ? `Python/examples/${file.slice('python:'.length)}` : `Samples/tutorial/${file}`);
             if (!response.ok)
                 throw new Error(response.statusText);
-            setSlot(i, await response.text(), `Tutorial: ${lesson.title.split(':')[0].replace(/^(\d)\./, 'lesson $1')}`, 'Tutorial lesson loaded. Read the notes at the top of its code, then try the ideas under TRY THIS.');
+            if (python)
+                setSlot(i, await response.text(), `Python example: ${lesson.title.replace(/^Python: /, '')}`, 'Python robot loaded. Python starts the first time it battles, which takes a few seconds. Read the notes at the top of its code; How to play has a section on Python robots.');
+            else
+                setSlot(i, await response.text(), `Tutorial: ${lesson.title.split(':')[0].replace(/^(\d)\./, 'lesson $1')}`, 'Tutorial lesson loaded. Read the notes at the top of its code, then try the ideas under TRY THIS.');
             openReview(i, true);
             if (message)
                 message.textContent = '';
