@@ -4,7 +4,7 @@
   <title>Advolition</title>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="Advolition: program a robot in JavaScript, share it as a trading card, and battle it in a random dungeon.">
+  <meta name="description" content="Advolition: program a robot in JavaScript or Python, share it as a trading card, and battle it in a random dungeon.">
   <link rel="stylesheet" href="Code/dist/style.css">
 </head>
 <body>
@@ -24,8 +24,8 @@
       <div class="hero">
         <div class="hero-text">
           <h1>Program a robot.<br>Send it into the dungeon.</h1>
-          <p>Advolition is a game about programming robots. A robot's brain is a short JavaScript program. Up to four robots explore a random dungeon at once: scanning, collecting loot, fighting, and racing to bring their wealth home before time runs out.</p>
-          <p>No coding is needed to watch a battle. To make a robot of your own, start from a tutorial lesson and change one number at a time: the lessons explain every step.</p>
+          <p>Advolition is a game about programming robots. A robot's brain is a short program, written in JavaScript or Python. Up to four robots explore a random dungeon at once: scanning, collecting loot, fighting, and racing to bring their wealth home before time runs out.</p>
+          <p>No coding is needed to watch a battle. To make a robot of your own, start from a tutorial lesson and change one number at a time: the lessons explain every step. Python coders: pick "Python: lesson 0" from the workshop's Tutorial lessons menu, or press <strong>New Python robot</strong>.</p>
           <p>Every robot can be saved as a <strong>trading card</strong> that carries its complete code on its back, in a strip of shaded blocks. Share the card, and anyone can load it into their workshop.</p>
           <div class="cta">
             <button class="primary big" onclick="watchSampleBattle()">Watch a battle</button>
@@ -42,7 +42,7 @@
       <div class="steps">
         <div class="step">
           <h3><span>1</span> Load your robots</h3>
-          <p>In the workshop, load up to four robots from card images or JavaScript files, or start a new robot from a template.</p>
+          <p>In the workshop, load up to four robots from card images or script files (JavaScript .js or Python .py), or start a new robot from a template.</p>
         </div>
         <div class="step">
           <h3><span>2</span> Review the code</h3>
@@ -135,11 +135,11 @@
             <option value="lesson4-timekeeper.js">4. Timekeeper: be home at the end</option>
             <option value="lesson5-survivor.js">5. Survivor: fight or run</option>
             <option value="lesson6-strategist.js">6. Strategist: raid, defend, race</option>
-            <option value="python:starter.py">Python: a first robot</option>
             <option value="python:lesson0_first_steps.py">Python: lesson 0, first steps</option>
+            <option value="python:starter.py">Python: a first robot from one-line steps</option>
             <option value="python:strategist.py">Python: lesson 6, Strategist</option>
           </select>
-          <button id="workshop-reference" onclick="Reference.toggle()" aria-expanded="false" title="Built-in functions your robot can use">Helpers</button>
+          <button id="workshop-reference" onclick="Reference.toggle(undefined, Workshop.editingLanguage())" aria-expanded="false" title="Built-in functions your robot can use">Helpers</button>
           <button id="workshop-samples" onclick="Workshop.loadSamples()">Add sample robots</button>
           <a class="button" href="#tournament" title="For a class or club: rank many robots by playing them against each other">Class tournament</a>
           <button id="workshop-battle" class="primary big" onclick="startBattle()">Start battle</button>
@@ -154,7 +154,7 @@
       <div class="tournament">
         <a class="button" href="#workshop">← Back to the workshop</a>
         <h2>Class tournament</h2>
-        <p>For a class or a club: load everyone's robots (card images or <code>.js</code> scripts, as many as you like), and the game plays them against each other in groups, round after round, on the same maps every time, then ranks them. Everything runs in this browser: nothing is uploaded.</p>
+        <p>For a class or a club: load everyone's robots (card images, or <code>.js</code> and <code>.py</code> scripts, as many as you like), and the game plays them against each other in groups, round after round, on the same maps every time, then ranks them. Everything runs in this browser: nothing is uploaded.</p>
         <div class="tournament-load">
           <label class="button">Add robots… <input type="file" id="tournament-files" multiple accept=".js,.py,.png,.jpg,.jpeg,.webp,image/*,text/javascript,text/x-python" hidden></label>
           <button id="tournament-samples">Add the sample robots</button>

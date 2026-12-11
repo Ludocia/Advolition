@@ -17,6 +17,94 @@ namespace Workshop {
     const OLD_STORAGE_KEYS = ['advolition-shop-v1', 'advolition-pit-v1'];
     let slots: Slot[] = [];
 
+    // The same robot in Python, with the Python library's one-line steps.
+    const PY_TEMPLATE = `# A new Python robot. It already works: it explores, picks up items, brings
+# them home, fights when it would win and runs when it wouldn't. Change it to
+# make it your own.
+#
+# To rename it, change the @name line below. The name is shown in battles
+# and on its card.
+#
+# @name MyPyRobot
+# @description Describe what your robot does. This text appears on its card.
+# @designer Your name
+# @version 0.1
+#
+# Each turn, run(my) goes through the steps below in order and does the
+# first one that applies. Each step returns an action, or None when it
+# doesn't apply. The helpers (best_item, go_to, has_time and so on) are in
+# How to play, under "Python robots", and in the Helpers panel.
+
+from advolition import *
+
+memory = Memory()   # remembers where we were shot from, and failed Takes
+turns = 0
+
+
+def run(my):
+    global turns
+    memory.update(my)
+    turns = turns + 1
+    robot = me(my)
+
+    # Step 1. Gear up: equip the starting kit.
+    action = gear_up(my)
+    if action:
+        return action
+
+    # Step 2. Fight back if we were just shot and would win; otherwise run.
+    action = fire_back(my, memory)
+    if action:
+        return action
+    fleeing = memory.was_just_hit(my)
+
+    # Step 3. Time to go home? Items only score once they're on the nest.
+    if time_to_go_home(my):
+        return go_to(my, home(my), 'home')
+
+    # Step 4. Bank: at home, drop what we carry.
+    action = bank(my)
+    if action:
+        return action
+
+    # Step 5. Pick up a valuable item on this tile, if there's time to bring it home.
+    action = pick_up_here(my, memory=memory, extra_check=lambda item: has_time(my, here(my), item['stats']['bulk']))
+    if action:
+        return action
+
+    # Step 6. Look around every few turns (the map only updates when we scan).
+    if turns % 6 == 1:
+        return Scan()
+
+    # Step 7. Go home when hurt, fleeing, or carrying enough.
+    hands_full = len(robot['items']) >= robot['stats']['maxCarry']
+    if fleeing or robot['stats']['armor'] < 30 or carried_worth(my) >= 60 or hands_full:
+        return Scan() if at_home(my) else go_to(my, home(my), 'home')
+
+    # Step 8. Collect: the best item we know of, away from where we were shot.
+    best = best_item(my, memory=memory, avoid=lambda x, y: memory.is_dangerous(my, x, y))
+    if best is not None and has_time(my, best.pos, best.item.stats.bulk):
+        return go_to(my, best.pos, best.item.name)
+
+    # Step 9. Explore the nearest edge of the map we've seen, then patrol.
+    target = explore_target(my)
+    if target is not None and target == here(my):
+        return Scan()
+    if target is not None and has_time(my, target):
+        return go_to(my, target, 'explore')
+
+    # Nothing worth the trip: wait at home.
+    return Scan() if at_home(my) else go_to(my, home(my), 'home')
+
+
+# Ideas to try:
+# - Raid: best_item(my, raid=True, memory=memory) also finds unlocked items
+#   on other nests.
+# - Defend your nest: put "or relock(my)" after bank(my) in step 4.
+# - Hub prizes: ticks_until_hub_prize(my) and hub_center(my) say when and
+#   where the next one appears.
+`;
+
     // A minimal robot to start from.
     const TEMPLATE = `// A new robot. It already works: it explores, picks up items, brings them
 // home, fights when it would win and runs when it wouldn't. Change it to
@@ -213,7 +301,7 @@ new MyRobot();
         const card = el('canvas', 'slot-card');
         cardView.append(card);
         cardView.onclick = () => cardView.classList.toggle('back');
-        const placeholder = el('div', 'slot-placeholder', 'Drop a card image or a .js script here, or use Load.');
+        const placeholder = el('div', 'slot-placeholder', 'Drop a card image or a script (.js or .py) here, or use Load.');
         cardBox.append(cardView, placeholder);
 
         const side = el('div', 'slot-side');
@@ -226,6 +314,7 @@ new MyRobot();
         file.className = 'visually-hidden';   // still reachable with Tab, unlike `hidden`
         fileLabel.append(file);
         const newButton = el('button', '', 'New robot');
+        const newPython = el('button', '', 'New Python robot');
         const reviewButton = el('button', '', 'Review code');
         const saveCard = el('button', '', 'Save as card');
         const saveScript = el('button', '', 'Save script');
@@ -236,7 +325,7 @@ new MyRobot();
         test.title = `${MATCHUP_LABEL}: plays 10 battles against the robots you pick, on the same maps every time, and shows where your robot's points went.`;
         test.append(new Option(`${MATCHUP_LABEL}…`, ''));
         for (const [file, label] of OPPONENTS) test.append(new Option(label, file));
-        actions.append(fileLabel, newButton, reviewButton, saveCard, saveScript, test, clear);
+        actions.append(fileLabel, newButton, newPython, reviewButton, saveCard, saveScript, test, clear);
         side.append(status, actions);
         body.append(cardBox, side);
 
@@ -301,6 +390,11 @@ new MyRobot();
             setSlot(i, TEMPLATE, 'New robot', 'A new robot from the template. Edit its code below.');
             openReview(i, true);
         };
+        newPython.onclick = () => {
+            if (slots[i].code && !confirm('Replace the robot in this slot with a new Python robot?')) return;
+            setSlot(i, PY_TEMPLATE, 'New Python robot', 'A new Python robot from the template. Edit its code below. Python starts the first time it battles, which takes a few seconds.');
+            openReview(i, true);
+        };
 
         // Reviewing and editing
         reviewButton.onclick = () => openReview(i, !!review.hidden);
@@ -336,6 +430,16 @@ new MyRobot();
         setSlot(i, code, slots[i].source.replace(/ \(edited\)$/, '') + (edited ? ' (edited)' : ''), changed ? 'Changes applied.' : 'No changes to apply; checked the code again.', 'ok', true);
     }
 
+    // What the lint says about one line of the code, as " (…)", or ''.
+    function lintAt(code: string, line: number): string {
+        if (!line) return '';
+        const found = SandboxedBot.lint(code, itemNames()).filter(l => l.line === line).map(l => l.message);
+        return found.length ? ' ' + found.join(' ') : '';
+    }
+
+    // The message to show once a Python robot's check finds no problem.
+    let afterCheck: ({ message: string, kind: '' | 'ok' | 'warn' | 'error' } | null)[] = [];
+
     // Which slots hold a robot that can't battle (its code has an error, or
     // doesn't create a program).
     let broken: boolean[] = [];
@@ -364,16 +468,22 @@ new MyRobot();
                     if (changes[i] !== change) return;
                     const at = problem && problem.entry.match(/on line (\d+)/);
                     if (at && showLine && !views[i].review.hidden) CodeEditor.goToLine(views[i].editor, Number(at[1]));
-                    if (problem) setStatus(i, `${showLine ? 'Applied' : 'Loaded'}, but in a short trial run your robot hit an error: ${problem.entry}${/[.?!]$/.test(problem.entry) ? '' : '.'}${problem.hint} ` +
+                    const waiting = afterCheck[i];
+                    afterCheck[i] = null;
+                    if (!problem && waiting) setStatus(i, waiting.message, waiting.kind);
+                    if (problem) setStatus(i, `${showLine ? 'Applied' : 'Loaded'}, but in a short trial run your robot hit an error: ${problem.entry}${/[.?!]$/.test(problem.entry) ? '' : '.'}${problem.hint}${lintAt(code, at ? Number(at[1]) : 0)} ` +
                         (problem.entry.startsWith('Program stopped')
                             ? 'A robot whose turn takes that long is stopped and does nothing for the rest of the battle. Look for a loop that never ends.'
                             : 'It can still battle, but it does nothing on every turn the error happens. The robot\'s log in the arena shows it too.'), 'error');
                 }
+                else if (changes[i] === change && afterCheck[i]) { setStatus(i, afterCheck[i]!.message, afterCheck[i]!.kind); afterCheck[i] = null; }
             } catch (e) {
                 if (changes[i] !== change) return;
+                afterCheck[i] = null;
                 broken[i] = true;
                 const text = e instanceof Error ? e.message : String(e);
-                setStatus(i, `This robot can't battle because ${text}`, 'error');
+                const line = text.match(/on line (\d+)/);
+                setStatus(i, `This robot can't battle because ${text}${lintAt(code, line ? Number(line[1]) : 0)}`, 'error');
                 // A Python program's errors are found when it loads, with their line.
                 const at = text.match(/on line (\d+)/);
                 if (at && showLine && !views[i].review.hidden) CodeEditor.goToLine(views[i].editor, Number(at[1]));
@@ -388,6 +498,12 @@ new MyRobot();
     // trial running alongside a test used to change the test's maps).
     let trial: Promise<unknown> = Promise.resolve();
     const checks = new Set<Promise<void>>();   // program checks under way (each may start a trial)
+    // The language of the robot being edited (for the Helpers panel), if any.
+    export function editingLanguage(): 'python' | 'javascript' | undefined {
+        const open = views.findIndex((v, i) => v && !v.review.hidden && slots[i] && slots[i].code);
+        const i = open >= 0 ? open : slots.findIndex(s => s && s.code);
+        return i < 0 ? undefined : SandboxedBot.isPython(slots[i].code!) ? 'python' : 'javascript';
+    }
     export function trialsDone() { return Promise.all([...checks, trial].map(p => p.catch(() => null))); }
 
     // A simple opponent for trial runs, so mistakes in code about other robots
@@ -509,7 +625,7 @@ new Wanderer();`;
             v.source.textContent = '';
             (v.card.parentElement as HTMLElement).hidden = true;
             v.placeholder.hidden = false;
-            v.placeholder.textContent = 'Drop a card image or a .js script here, or use Load.';
+            v.placeholder.textContent = 'Drop a card image or a script (.js or .py) here, or use Load.';
             v.review.hidden = true;
             v.reviewButton.textContent = 'Review code';
             v.root.style.removeProperty('--slot-hue');
@@ -557,7 +673,16 @@ new Wanderer();`;
         if (lint.length > 3) warnings.push(`(and ${lint.length - 3} more like this)`);
         if (warnings.length && kind === 'ok') { message = message.replace(/\.$/, '') + ', but check this: ' + warnings.join(' '); kind = 'warn'; }
         else for (const warning of warnings) message += ' ' + warning;
-        setStatus(i, message, kind);
+        // A Python robot takes a moment to check (Python starts first), so say
+        // so, and give the result once the check is done: "Changes applied."
+        // first and an error a second later is easy to miss.
+        if (SandboxedBot.isPython(code) && kind !== 'error') {
+            afterCheck[i] = { message, kind };
+            setStatus(i, 'Checking your Python code (the first time, Python takes a few seconds to start)…');
+        } else {
+            afterCheck[i] = null;
+            setStatus(i, message, kind);
+        }
         if (lint.length && showLine && !views[i].review.hidden) CodeEditor.goToLine(views[i].editor, lint[0].line);
         render(i);
         updateBattleButton();
@@ -627,8 +752,8 @@ new Wanderer();`;
         { file: 'lesson4-timekeeper.js', title: '4. Timekeeper: be home at the end' },
         { file: 'lesson5-survivor.js', title: '5. Survivor: fight or run' },
         { file: 'lesson6-strategist.js', title: '6. Strategist: raid, defend, race' },
-        { file: 'python:starter.py', title: 'Python: a first robot' },
         { file: 'python:lesson0_first_steps.py', title: 'Python: lesson 0, first steps' },
+        { file: 'python:starter.py', title: 'Python: a first robot from one-line steps' },
         { file: 'python:strategist.py', title: 'Python: lesson 6, Strategist' },
     ];
 

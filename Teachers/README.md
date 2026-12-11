@@ -10,7 +10,7 @@ Advolition is a free browser game where students write short JavaScript programs
 - [javascript-primer.md](javascript-primer.md): the JavaScript students meet in each lesson, for a quick review first.
 
 ## Who it's for
-- **Course:** an introductory programming course after a few weeks of any language, or AP Computer Science Principles. Lesson 0 is plain JavaScript (variables, if/else, arrays, objects, loops, functions). Lessons 1 to 6 use a class, `this` and short arrow functions such as `item => item.name === 'Scanner'`; the [primer](javascript-primer.md) covers them. Classes that know some Python can also write robots in Python (How to play → "Python robots"): the workshop's Tutorial lessons menu has a Python first robot and Python versions of lessons 0 and 6. The other lessons, the answer key and the worksheets are written for JavaScript.
+- **Course:** an introductory programming course after a few weeks of any language, or AP Computer Science Principles. Lesson 0 is plain JavaScript (variables, if/else, arrays, objects, loops, functions). Lessons 1 to 6 use a class, `this` and short arrow functions such as `item => item.name === 'Scanner'`; the [primer](javascript-primer.md) covers them. Classes that know some Python can write robots in Python instead: see "Teaching with Python" below.
 - **Age:** about 14 and up. The text reads at around grade 6 to 8; the code is the hard part.
 - **Content:** robots fire "Blasters" at each other and are "destroyed", then come back after a short wait. There's no blood or gore: robots are numbered coloured dots. Some sample robots are called Pirate and Bounty Hunter.
 
@@ -46,6 +46,22 @@ Pathfinding is used (the `findPath` helper) but not taught; a strong class could
 | 12 | Tournament | Students hand in their robots; run the [class tournament](#running-a-class-tournament) and discuss the results. |
 
 Stronger classes can go faster; a class that is new to programming may need two periods for lesson 0 and lesson 1 each.
+
+## Teaching with Python
+Students who already know a little Python (lists, loops, functions) can skip JavaScript. A Python unit is shorter, about 7 to 8 periods, because the Python examples are built from ready-made one-line steps:
+
+| Periods | Activity |
+|---|---|
+| 1 | Watch a battle; load **Python: lesson 0, first steps**; read its notes; do its TRY THIS list with **Test against Gatherer**. |
+| 2 | Lesson 0 continued: `print` (it shows in the robot's log), `global`, and how to read a Test against result. |
+| 3 | **Python: a first robot from one-line steps**: how `or` chains steps that return an action or `None`; its TRY THIS list. |
+| 4–6 | Project: each student starts from **New Python robot** or **Python: lesson 6, Strategist**, sets its `# @name`, and makes, tests and explains changes one at a time ([worksheet](worksheet.md)). |
+| 7–8 | Class tournament, then a write-up of what helped and why. |
+
+What's the same: Test against, the arena, cards, the class tournament (Python and JavaScript robots can play in the same battles, and the same code scores the same in either language), and the rubric. What differs:
+- Only lesson 0 and lesson 6 have Python versions, so the Python sequence goes from lesson 0 to ready-made steps without the JavaScript lessons 1 to 5 in between. The answer key, worksheet examples, reference card and primer are written for JavaScript; the **Helpers** panel has a **Python** button with every helper in Python.
+- Python starts the first time a Python robot battles: a few seconds (about 6 MB to download once per browser), and battles with Python robots take about twice as long. Allow about 10 seconds a battle when planning a tournament with Python robots.
+- Python error messages are Python's own, with the line and a hint, such as `NameError: name 'bestitem' is not defined. Did you mean best_item?`.
 
 ## A lesson plan for each period
 Every period has the same shape, which the game supports well:

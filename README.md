@@ -3,9 +3,9 @@
 Advolition is a game about robots that explore a dungeon, collect treasure and bring it home, each run by a short program. You don't need to code to watch. To make a robot of your own, you only need to change a number at first.
 
 1. **Watch a battle.** On the home page, press **Watch a battle**: four sample robots explore the dungeon. Each is a numbered dot in its own colour; its nest (home) is the square outline of the same colour. The scoreboard says who's winning, and the feed lists every kill and raid. With **Show plans** ticked, a dotted line shows where each robot is heading.
-2. **Load a lesson.** In **the workshop**, pick **Tutorial lessons → 0. First steps** (plain JavaScript, no classes). Its code opens below the slot, with notes at the top explaining what it does and a **TRY THIS** list.
+2. **Load a lesson.** In **the workshop**, pick **Tutorial lessons → 0. First steps** (plain JavaScript, no classes), or **Python: lesson 0, first steps** if you know Python. Its code opens below the slot, with notes at the top explaining what it does and a **TRY THIS** list.
 3. **Change one thing.** Do a TRY THIS: change a number in the code, press **Apply changes**, then pick an opponent from **Test against…** on the slot. Test against plays 10 battles on the same maps every time, so you can see whether your change helped. Do it before and after your change: the second time, it compares the two results for you and says in how many of the 10 battles it did better, and whether the change clearly helped. Ten battles can only show a big difference; **Test on 50 maps** settles a small one.
-4. **Make it yours.** Work through the lessons (each adds one idea), or press **New robot** for a complete robot to change. Rename it (change the `// @name` line), then **Save as card** to keep and share it.
+4. **Make it yours.** Work through the lessons (each adds one idea), or press **New robot** (or **New Python robot**) for a complete robot to change. Rename it (change the `// @name` line), then **Save as card** to keep and share it.
 
 If something goes wrong, the message above the code says which line, and the robot's log under the arena says what it tried and why it failed.
 
@@ -14,7 +14,7 @@ If something goes wrong, the message above the code says which line, and the rob
 ## Overview
 Advolition is a roguelike game in which 1-4 players program robots that compete to explore a randomly generated dungeon, collect items, and bring their wealth home.
 
-Robots are programmed by writing a JavaScript class. The game engine runs that class to decide how each robot responds to its surroundings.
+Robots are programmed in JavaScript or Python (see "Python robots"). The game runs each robot's program to decide how it responds to its surroundings.
 
 Every robot starts out the same. What sets them apart are their programs and the items they find and equip in the dungeon.
 
@@ -33,6 +33,8 @@ You can play the most recent version of the game at https://darozak.github.io/Ad
 - **Bounty:** the share of a destroyed robot's loot that its attacker earns.
 - **Hub:** the room in the middle of the dungeon, where prizes appear late in the game.
 - **Helper:** a ready-made function your program can call, such as `findPath` (see "Helpers").
+- **myData** (in Python, **my**): everything your robot knows, passed to `run` every turn: its map, the items it has seen, the other robots it has seen, and the time left.
+- **±** (in Test against and the class tournament): how uncertain an average score is. Two averages closer than their ± are about the same.
 
 ## Playing a game
 The game has three screens: the home page, **the workshop** and **the arena**. **How to play** in the menu shows this guide on the site. **Watch a battle** on the home page starts a battle between four sample robots straight away.
@@ -462,10 +464,15 @@ def run(my):
     return go_to(my, explore_target(my), 'explore')
 ```
 
-- **Getting started:** the **Tutorial lessons** menu in the workshop has three Python robots: a first robot, lesson 0 and lesson 6 (Strategist). The lesson 0 and lesson 6 versions play exactly like the JavaScript lessons. Python robots battle, Test against, save as cards and scripts (`.py`), and play in the class tournament like any other robot, and they can play in the same battle as JavaScript robots.
+- **Getting started:** the **Tutorial lessons** menu in the workshop has three Python robots: lesson 0 (first steps), a first robot built from one-line steps, and lesson 6 (Strategist). The lesson 0 and lesson 6 versions play exactly like the JavaScript lessons. **New Python robot** on a slot starts a complete robot in numbered steps (it plays like the JavaScript **New robot**). The **Helpers** panel has a **Python** button that shows every helper with its Python name and a Python example; it opens in Python when the robot you're editing is Python. Python robots battle, Test against, save as cards and scripts (`.py`), and play in the class tournament like any other robot, and they can play in the same battle as JavaScript robots.
 - **Names:** every helper has a Python name in snake_case with the same arguments (`find_path`, `best_item(my, min_worth=10, raid=True)`, `duel(my, robot).i_win`, `Memory()` with `memory.was_just_hit(my)`). Actions don't need `new`: `Scan()`, `Move(step)`, `Take(item)`. `show(target, note)` shows the plan. Python adds one-line steps for common jobs: `gear_up`, `bank`, `pick_up_here`, `relock`, `fire_back`, `go_to`, `explore_target`, `has_time` and `time_to_go_home`. The full list is in [Python/README.md](Python/README.md).
 - **The game data** reads either way, `my['gameTime']` or `my.gameTime`, with the game's own field names (camelCase, as in "myData" below). Positions can be `Pos(3, 4)`, a tuple `(3, 4)` or a position from the game data, and compare by tile: `here(my) == home(my)`.
+- **Positions** unpack and add like tuples: `x, y = here(my)`, `x, y = me(my).pos`, `Pos(3, 4) + (1, 0)`; `p.neighbors()` lists the 8 tiles around `p`. Helpers that return a position (`explore_target`, `hub_center`, `nearest_tile`, the steps of `find_path`) return a `Pos`.
+- **Robots you haven't seen:** `my['robots'][i]` is `None` for a robot you haven't scanned yet.
+- **Reading a lot of data:** each read of the game data goes through to the game. To go through the whole map, copy it first: `grid = to_py(my['tileMap'])` makes plain Python lists (and `to_py` of anything else makes plain dicts and lists).
+- **`print(...)`** writes a line in your robot's log under the arena (`Prints: ...`, at most 3 lines a turn), and in Download logs.
 - **Variables** made outside `run` keep their values between turns. To change one inside `run`, write `global turns` first.
+- **Mistakes caught at Apply:** a step or action that isn't returned (`go_to(my, home(my))` on its own line, or `action` alone), `new Scan()` (Python has no `new`), wrong-case field and item names (`maxcarry`, `'scanner'`).
 - **Card fields** go in `#` comment lines at the top: `# @name Sparky`, `# @designer Ada`.
 - **Errors** show the line, as for JavaScript, with Python's own message (such as `NameError: name 'bestitem' is not defined. Did you mean best_item?`).
 - **Speed:** Python starts the first time a Python robot battles, which takes a few seconds (longer the very first time, while the browser downloads it: about 6 MB). It then stays ready for the next battle with the same code. A Python robot's turns take about twice as long as JavaScript's, so battles with Python robots run a little slower. Code you write yourself in Python runs much slower than in JavaScript, so heavy loops reach the 1-second limit per turn sooner.
@@ -491,7 +498,7 @@ def run(my):
   | `say` | `nothing to say` (the message isn't text, or is empty) |
   | any | `unknown command "<command>"`, `not a valid action: <why>` (such as `Move takes one position…`), or the error message if `run` threw an error |
 - **`lastHit`** tells you who last shot you, and from where if they were within your scan range.
-- **`console.log`** works inside your program. Its output appears in the browser's developer console (usually opened with F12).
+- **`console.log`** (in Python, `print`) writes a line in your robot's log under the arena, as `Prints: ...` (at most 3 lines a turn), and in Download logs.
 
 ## myData
 `run` receives a fresh copy of the robot's scan data each time. Because it is a copy, positions inside it are plain `{x, y}` objects without `Vector` methods. Use `new Vector(p.x, p.y)` if you need them.
@@ -566,6 +573,8 @@ Arrays indexed by element use 0 = Kinetic, 1 = Thermal, 2 = ElectroMagnetic.
 Rule changes sometimes change the data your program gets. Robots saved as cards keep their old code, so check this list if a robot that used to work starts logging program errors.
 
 - **Robots can be written in Python** (see "Python robots"), with the `advolition` library.
+- **`console.log` (and Python's `print`) writes to the robot's log** under the arena, at most 3 lines a turn, instead of only the browser's developer console.
+- **Python library 1.1:** `my['robots'][i]` is `None` for a robot not seen yet (it raised an error, which made `fire_back` fail); positions from the game unpack as `x, y`; helpers that return a position return a `Pos`; `find_path` returns a plain list of `Pos`; new: `to_py`, `Pos` arithmetic and `neighbors()`, `len()` of game objects, and `index`/`count` on game lists. The Python starter robot now goes home when its hands are full.
 - **A plain `function run(myData)` works**, without a class (see tutorial lesson 0). `show` can then be called without `this.`.
 - **A class without a `run` method is an error that says so** (such as `Run` written with a capital R), instead of the robot quietly doing nothing.
 - **"Program stopped" counts as an error** in Test against, and its failed actions after that aren't counted.

@@ -56,7 +56,7 @@ __all__ = [
     'Memory',
     # one-line steps for common jobs
     'gear_up', 'bank', 'pick_up_here', 'go_to', 'explore_target', 'has_time', 'time_to_go_home', 'relock', 'fire_back',
-    'INFINITY',
+    'INFINITY', 'to_py',
 ]
 
 INFINITY = math.inf
@@ -78,13 +78,15 @@ class _Obj:
             value = getattr(self._js, name)
         except AttributeError:
             raise AttributeError(_missing(self._js, name)) from None
-        return _wrap(value)
+        return _Robots(value) if name == 'robots' and isinstance(value, JsProxy) else _wrap(value)
 
     def __getitem__(self, key):
+        if not isinstance(key, str):
+            raise KeyError(f"{key!r}: game data fields are named with text, such as my['gameTime']")
         try:
-            return _wrap(getattr(self._js, str(key)))
-        except AttributeError:
-            raise KeyError(_missing(self._js, key)) from None
+            return self.__getattr__(key)
+        except AttributeError as e:
+            raise KeyError(str(e)) from None
 
     def __contains__(self, key):
         return hasattr(self._js, str(key))
@@ -96,9 +98,20 @@ class _Obj:
             return default
 
     # No keys() or items() methods: the game data has fields with those names
-    # (a robot's items), and my.robots[0].items must be the field.
+    # (a robot's items), and my.robots[0].items must be the field. Use
+    # to_py(obj) for a plain dict.
+    def _keys(self):
+        return list(js.Object.keys(self._js))
+
     def __iter__(self):
-        return iter(list(js.Object.keys(self._js)))
+        keys = self._keys()
+        # A position iterates as (x, y), like Pos and tuples: x, y = robot.pos
+        if set(keys) == {'x', 'y'}:
+            return iter((self._js.x, self._js.y))
+        return iter(keys)
+
+    def __len__(self):
+        return len(self._keys())
 
     def __eq__(self, other):
         if isinstance(other, _Obj) and other._js == self._js:
@@ -119,6 +132,12 @@ class _Obj:
     def __setattr__(self, name, value):
         raise AttributeError("the game data can't be changed (it's a fresh copy every turn); keep your own values in variables")
 
+    def __setitem__(self, key, value):
+        self.__setattr__(key, value)
+
+    def __delitem__(self, key):
+        self.__setattr__(key, None)
+
 
 class _List:
     """A JavaScript array from the game, used like a Python list."""
@@ -138,11 +157,18 @@ class _List:
             i += n
         if not 0 <= i < n:
             raise IndexError(f'index {i} is out of range: this list has {n} entries')
-        return _wrap(self._js[i])
+        return self._at(i)
+
+    def _at(self, i):
+        # An empty place in the list (a robot you haven't seen yet) is None.
+        try:
+            return _wrap(self._js[i])
+        except IndexError:
+            return None
 
     def __iter__(self):
         for i in range(self._js.length):
-            yield _wrap(self._js[i])
+            yield self._at(i)
 
     def __contains__(self, value):
         return any(v == value for v in self)
@@ -152,6 +178,29 @@ class _List:
             return list(self) == list(other)
         except TypeError:
             return False
+
+    def index(self, value):
+        for i, v in enumerate(self):
+            if v == value:
+                return i
+        raise ValueError(f'{value!r} is not in the list')
+
+    def count(self, value):
+        return sum(1 for v in self if v == value)
+
+    def __add__(self, other):
+        return list(self) + list(other)
+
+    def __radd__(self, other):
+        return list(other) + list(self)
+
+    def __getattr__(self, name):
+        hint = {'length': ': the length of a list is len(x)', 'push': ': add to your own list with append',
+                'forEach': ': use a for loop', 'find': ': use next((x for x in xs if ...), None)', 'includes': ': use x in xs'}.get(name, '')
+        raise AttributeError(f"a list has no '{name}'{hint}")
+
+    def __setitem__(self, i, value):
+        raise TypeError("the game data can't be changed (it's a fresh copy every turn); copy it first: mine = list(...)")
 
     def __bool__(self):
         return self._js.length > 0
@@ -163,6 +212,17 @@ class _List:
             return '<game list>'
 
 
+class _Robots(_List):
+    """my.robots: robot i is my.robots[i], or None if you haven't seen robot i yet."""
+    __slots__ = ()
+
+    def __getitem__(self, i):
+        if isinstance(i, int) and i >= self._js.length:
+            return None
+        value = super().__getitem__(i)
+        return value
+
+
 def _wrap(value):
     if isinstance(value, JsProxy):
         if (_JsArray is not None and isinstance(value, _JsArray)) or js.Array.isArray(value):
@@ -170,6 +230,17 @@ def _wrap(value):
         if getattr(value, 'typeof', 'object') == 'function':
             return value
         return _Obj(value)
+    return value
+
+
+def to_py(value):
+    """A plain Python copy of game data: dicts, lists, numbers and text. Quicker
+    than reading the game data one value at a time when you go through a lot
+    of it, such as grid = to_py(my['tileMap'])."""
+    if isinstance(value, (_Obj, _List)):
+        return value._js.to_py()
+    if isinstance(value, JsProxy):
+        return value.to_py()
     return value
 
 
@@ -202,7 +273,8 @@ def _unwrap(value):
 # ---------------------------------------------------------------- positions
 
 class Pos:
-    """A tile position. Pos(3, 4).x is 3; it also works as pos['x'] and x, y = pos."""
+    """A tile position. Pos(3, 4).x is 3; it also works as pos['x'] and x, y = pos.
+    Pos(3, 4) + (1, 0) is Pos(4, 4); p.neighbors() lists the 8 tiles around p."""
     __slots__ = ('x', 'y')
 
     def __init__(self, x, y):
@@ -230,6 +302,23 @@ class Pos:
     def __repr__(self):
         return f'Pos({self.x}, {self.y})'
 
+    def __add__(self, other):
+        x, y = _xy(other)
+        return Pos(self.x + x, self.y + y)
+
+    __radd__ = __add__
+
+    def __sub__(self, other):
+        x, y = _xy(other)
+        return Pos(self.x - x, self.y - y)
+
+    def __lt__(self, other):
+        return _xy(self) < _xy(other)
+
+    def neighbors(self):
+        """The 8 tiles around this one (some may be walls or off the map)."""
+        return [Pos(self.x + dx, self.y + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1) if dx or dy]
+
     def distance_to(self, other):
         """Straight-line distance in tiles (not walking distance)."""
         x, y = _xy(other)
@@ -252,6 +341,10 @@ def _xy(p, quiet=False):
     if quiet:
         return None
     raise TypeError(f'expected a position such as Pos(3, 4), (3, 4) or a position from the game data, got {p!r}')
+
+
+def _pos_or_none(p):
+    return None if p is None else pos(p)
 
 
 def pos(p):
@@ -434,7 +527,8 @@ def _options(**kw):
 def find_path(my, target, allow_unknown=False, avoid_robots=False):
     """The quickest known walking route to target, as a list of steps (empty if there's none).
     Walk it one step at a time: Move(find_path(my, target)[0])."""
-    return _call('find_path', js.findPath, my, target, allow_unknown, avoid_robots)
+    route = _call('find_path', js.findPath, my, target, allow_unknown, avoid_robots)
+    return [Pos(step.x, step.y) for step in route._js]
 
 
 def walking_distance(my, target, allow_unknown=False):
@@ -459,7 +553,7 @@ def distance_map(my, start, allow_unknown=False):
 
 def nearest_tile(my, test, allow_unknown=False):
     """The closest tile (by walking) for which test(x, y) is True, or None."""
-    return _call('nearest_tile', js.nearestTile, my, test, allow_unknown)
+    return _pos_or_none(_call('nearest_tile', js.nearestTile, my, test, allow_unknown))
 
 
 def can_walk(my, x, y):
@@ -481,7 +575,7 @@ def is_stale(my, x, y, age=1000):
 
 def patrol_target(my, age=1000):
     """Where to look next once everything is explored, or None."""
-    return _call('patrol_target', js.patrolTarget, my, age)
+    return _pos_or_none(_call('patrol_target', js.patrolTarget, my, age))
 
 
 # ---------------------------------------------------------------- items
@@ -599,7 +693,7 @@ def ticks_until_hub_prize(my):
 
 def hub_center(my):
     """The middle tile of the hub, where prizes appear, or None."""
-    return _call('hub_center', js.hubCenter, my)
+    return _pos_or_none(_call('hub_center', js.hubCenter, my))
 
 
 # ---------------------------------------------------------------- memory
@@ -734,8 +828,8 @@ def fire_back(my, memory):
     """Just shot, and the shooter is in sight and you'd win the fight: shoot back."""
     if not memory.was_just_hit(my):
         return None
-    hit = me(my).lastHit
-    shooter = my.robots[hit.attackerID] if hit is not None else None
+    hit = me(my).get('lastHit')
+    shooter = my.robots[hit.attackerID] if hit is not None and hit.get('attackerID') is not None else None
     source = hit.get('from') if hit is not None else None
     if source is not None and shooter is not None and duel(my, shooter).i_win and can_hit(my, source):
         return Attack(source)

@@ -9,6 +9,8 @@ interface BotDecision {
     action?: any;
     error?: string;
     shown?: any;   // what the program last passed to show(), if anything
+    printed?: string[];   // lines it printed this turn (print, console.log)
+    stopped?: boolean;    // the program was stopped earlier (it ran too long), so it does nothing
 }
 
 interface Bot {
@@ -63,7 +65,8 @@ class SandboxedBot implements Bot {
                 const reply = this.pending.get(message.id);
                 if(reply) {
                     this.pending.delete(message.id);
-                    reply(message.error !== undefined ? { error: message.error } : { action: message.action, shown: message.shown });
+                    const printed = Array.isArray(message.printed) && message.printed.length ? message.printed : undefined;
+                    reply(message.error !== undefined ? { error: message.error, printed } : { action: message.action, shown: message.shown, printed });
                 }
             }
         };
@@ -207,16 +210,10 @@ class SandboxedBot implements Bot {
     // capitals, and an item name that isn't an item. `itemNames` are the
     // game's item names. Each comes with its line.
     static lint(code: string, itemNames: string[] = []): { line: number, message: string }[] {
-        if(SandboxedBot.isPython(code)) return [];   // these checks are for JavaScript
+        if(SandboxedBot.isPython(code)) return SandboxedBot.lintPython(code, itemNames);
         const found: { line: number, message: string }[] = [];
         const lines = code.split('\n');
-        const distance = (a: string, b: string) => {
-            const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
-            for (let j = 1; j <= b.length; j++) d[0][j] = j;
-            for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
-                d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-            return d[a.length][b.length];
-        };
+        const distance = SandboxedBot.editDistance;
         // Names the program defines itself are left alone.
         const own = new Set<string>();
         for (const m of code.matchAll(/\b(?:class|function|const|let|var)\s+([A-Za-z_$][\w$]*)/g)) own.add(m[1]);
@@ -268,6 +265,63 @@ class SandboxedBot implements Bot {
                 ? `The method must be called run, all in small letters: the game calls run(myData) every turn.`
                 : `This program has no run(myData) method, so the game has nothing to call each turn.` });
         }
+        return found.sort((a, b) => a.line - b.line);
+    }
+
+    static editDistance(a: string, b: string): number {
+        const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+        for (let j = 1; j <= b.length; j++) d[0][j] = j;
+        for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
+            d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        return d[a.length][b.length];
+    }
+
+    // Python steps and actions that return an action: a line that calls one
+    // without return (or =) does nothing.
+    static PYTHON_ACTIONS = ['Scan', 'Move', 'Take', 'Drop', 'Equip', 'Unequip', 'Attack', 'Say',
+        'go_to', 'gear_up', 'bank', 'pick_up_here', 'relock', 'fire_back'];
+
+    // Mistakes in a Python robot that show before it runs.
+    static lintPython(code: string, itemNames: string[] = []): { line: number, message: string }[] {
+        const found: { line: number, message: string }[] = [];
+        const own = new Set<string>();
+        for (const m of code.matchAll(/^\s*def\s+(\w+)/gm)) own.add(m[1]);
+        for (const m of code.matchAll(/^\s*(\w+)\s*=(?!=)/gm)) own.add(m[1]);
+        const properties = new Map(SandboxedBot.PROPERTIES.map(p => [p.toLowerCase(), p]));
+        const items = new Map(itemNames.map(n => [n.toLowerCase(), n]));
+        const lines = code.split('\n');
+        lines.forEach((raw, n) => {
+            const at = (message: string) => found.push({ line: n + 1, message });
+            // Strip a comment (a # outside quotes).
+            const text = raw.replace(/^((?:[^#'"]|'[^']*'|"[^"]*")*)#.*$/, '$1');
+            const bare = text.replace(/(['"])(?:\\.|(?!\1).)*\1/g, '""');   // without strings
+            for (const m of bare.matchAll(/\bnew\s+([A-Z]\w*)\s*\(/g))
+                at(`Python has no "new": write ${m[1]}(...), not new ${m[1]}(...).`);
+            const call = bare.match(/^\s*([A-Za-z_]\w*)\s*\(.*\)\s*$/);
+            if (call && SandboxedBot.PYTHON_ACTIONS.includes(call[1]) && !own.has(call[1]))
+                at(`This line makes a ${call[1]}(...) action but doesn't return it, so it does nothing: write return ${call[1]}(...).`);
+            const lone = bare.match(/^\s*([A-Za-z_]\w*)\s*$/);
+            if (lone && !['pass', 'break', 'continue', 'return', 'else', 'try', 'finally'].includes(lone[1]))
+                at(`"${lone[1]}" on its own line does nothing. Did you mean return ${lone[1]}?`);
+            for (const m of text.matchAll(/\.([A-Za-z_]\w*)|\[\s*['"]([A-Za-z_]\w*)['"]\s*\]/g)) {
+                const name = m[1] || m[2], right = properties.get(name.toLowerCase().replace(/_/g, ''));
+                if (right && right !== name && !own.has(name)) at(`"${name}" should probably be "${right}": field names are case-sensitive.`);
+            }
+            if (/\bthis\./.test(bare)) at('Python robots have no "this": use your own variables (with global inside run to change them).');
+            if (!items.size) return;
+            for (const m of text.matchAll(/(['"])([A-Za-z][A-Za-z ]{2,24})\1/g)) {
+                const name = m[2];
+                if (!/\b(Equip|Unequip|Take|Drop|item_named)\s*\(|\bname\b|gear_up/.test(text)) continue;
+                if (items.has(name.toLowerCase())) {
+                    const right = items.get(name.toLowerCase())!;
+                    if (right !== name) at(`'${name}' should be '${right}': item names are case-sensitive.`);
+                    continue;
+                }
+                if (name.length < 5) continue;
+                const best = itemNames.map(i => ({ i, d: SandboxedBot.editDistance(name.toLowerCase(), i.toLowerCase()) })).sort((a, b) => a.d - b.d)[0];
+                if (best && best.d <= (name.length <= 7 ? 1 : 2)) at(`'${name}' isn't an item: did you mean '${best.i}'? Item names must match exactly.`);
+            }
+        });
         return found.sort((a, b) => a.line - b.line);
     }
 
@@ -332,7 +386,7 @@ class SandboxedBot implements Bot {
     }
 
     decide(myData: ScanData): Promise<BotDecision> {
-        if(this.isStopped) return Promise.resolve({});
+        if(this.isStopped) return Promise.resolve({ stopped: true });
 
         const id = this.nextRequestID ++;
         return new Promise((resolve) => {
@@ -502,7 +556,15 @@ import advolition
 # Errors are caught here and described briefly (type, message, the line in
 # the program), which is much quicker than passing them out as JavaScript
 # errors: a robot whose run fails every tick would slow the battle down.
+import io
+class _Out(io.StringIO):
+    pass
+def _printed(out):
+    text = out.getvalue()
+    return to_js(text.rstrip('\\\\n').split('\\\\n')[:3]) if text else None
 def _turn(run, data):
+    out = _Out()
+    sys.stdout = sys.stderr = out
     try:
         action = run(advolition._wrap(data))
         if action is not None and not isinstance(action, JsProxy):
@@ -519,9 +581,11 @@ def _turn(run, data):
             close = difflib.get_close_matches(e.name, list(run.__globals__) + dir(builtins), 1)
             if close:
                 text += f'. Did you mean {close[0]}?'
-        return to_js([None, None, text + (f' (line {line})' if line else '')])
+        return to_js([None, None, text + (f' (line {line})' if line else ''), _printed(out)])
+    finally:
+        sys.stdout, sys.stderr = sys.__stdout__, sys.__stderr__
     shown = advolition._shown
-    return to_js([action, to_js(shown, dict_converter=js.Object.fromEntries) if shown is not None else None, None])
+    return to_js([action, to_js(shown, dict_converter=js.Object.fromEntries) if shown is not None else None, None, _printed(out)])
 _turn\`;
 
 self.onmessage = async (event) => {
@@ -536,8 +600,9 @@ self.onmessage = async (event) => {
             py.FS.writeFile('/home/pyodide/advolition.py', message.lib);
             py.runPython('import random; random.seed(' + (message.seed >>> 0) + ')');
             turn = py.runPython(TURN);
-            const ns = py.globals.get('dict')();
-            ns.set('__name__', '__robot__');
+            // The program runs as a module of its own, registered like an
+            // imported one (dataclasses and pickle look it up there).
+            const ns = py.runPython("import sys, types\\n_m = types.ModuleType('__robot__')\\nsys.modules['__robot__'] = _m\\n_m.__dict__");
             try {
                 py.runPython(message.code, { globals: ns, filename: 'robot.py' });
             } catch (e) {
@@ -553,9 +618,9 @@ self.onmessage = async (event) => {
         self.postMessage({ type: 'loaded', error: error });
     } else if (message.type === 'run') {
         try {
-            const [action, shown, failure] = turn(run, message.myData);
-            if (failure) self.postMessage({ type: 'decision', id: message.id, error: failure });
-            else self.postMessage({ type: 'decision', id: message.id, action: action === null ? undefined : action, shown: shown === undefined ? null : shown });
+            const [action, shown, failure, printed] = turn(run, message.myData);
+            if (failure) self.postMessage({ type: 'decision', id: message.id, error: failure, printed: printed || undefined });
+            else self.postMessage({ type: 'decision', id: message.id, action: action === null ? undefined : action, shown: shown === undefined ? null : shown, printed: printed || undefined });
         } catch (e) {
             const d = describePython(e);
             self.postMessage({ type: 'decision', id: message.id, error: d.line ? d.message + ' (line ' + d.line + ')' : d.message });
@@ -594,6 +659,14 @@ ${helperSource}
 ${SandboxedBot.lockdownSource()}
 
 let program = null;
+
+// console.log lines go to the robot's log (at most 3 a turn).
+let __printed = [];
+const __print = (...args) => {
+    if (__printed.length >= 3) return;
+    try { __printed.push(args.map(a => typeof a === 'string' ? a : JSON.stringify(a)).join(' ').slice(0, 300)); } catch (e) { __printed.push(String(args[0])); }
+};
+self.console = { log: __print, info: __print, warn: __print, error: __print, debug: __print };
 
 // Whatever was thrown, describe it as text (so one odd error only costs a
 // turn), with the line in the program where it happened, when known.
@@ -645,13 +718,14 @@ self.onmessage = (event) => {
         self.postMessage({ type: 'loaded', error: error });
 
     } else if (message.type === 'run') {
+        __printed = [];
         try {
             const action = program.run(message.myData);
             let shown = null;
             try { shown = program.shown ? JSON.parse(JSON.stringify(program.shown)) : null; } catch (e) {}
-            self.postMessage({ type: 'decision', id: message.id, action: action, shown: shown });
+            self.postMessage({ type: 'decision', id: message.id, action: action, shown: shown, printed: __printed });
         } catch (e) {
-            self.postMessage({ type: 'decision', id: message.id, error: describeError(e) });
+            self.postMessage({ type: 'decision', id: message.id, error: describeError(e), printed: __printed });
         }
     }
 };

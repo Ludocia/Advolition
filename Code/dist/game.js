@@ -96,12 +96,27 @@ class Game {
             }
             let results = await Promise.all(decisions);
             deciding.forEach((i, k) => this.notePlan(i, results[k].shown));
+            // What a program printed (print in Python, console.log in JavaScript)
+            // goes in its robot's log.
+            deciding.forEach((i, k) => {
+                const printed = results[k].printed;
+                if (Array.isArray(printed))
+                    for (const line of printed.slice(0, 3))
+                        this.appendToLog(this.arena.robots[i], this.gameTime, 'Prints: ' + (Game.cleanLabel(String(line), 160) || '(an empty line)'));
+            });
             for (var k = 0; k < deciding.length; k++) {
                 var i = deciding[k];
                 {
                     // If the program threw, the robot does nothing this turn
                     // and the error goes in its log.
                     let result = results[k];
+                    // A program stopped earlier (it ran too long) does nothing; its
+                    // log already says so, once.
+                    if (result.stopped) {
+                        if (this.lastError[i])
+                            this.lastError[i].time = this.gameTime;
+                        continue;
+                    }
                     if (result.error !== undefined) {
                         const errorText = String(result.error);
                         // Put the line number first, so it survives when the
@@ -132,7 +147,7 @@ class Game {
                         this.setActionResult(i, '', result.error, false); // already logged as a program error
                     }
                     else if (!action) {
-                        this.setActionResult(i, '', `not a valid action: ${this.whyInvalid(result.action)}`);
+                        this.setActionResult(i, '', `not a valid action: ${this.whyInvalid(result.action, !!this.programs[i].isPython)}`);
                     }
                     if (action) {
                         switch (action.command) {
@@ -758,7 +773,7 @@ class Game {
         this.paper.drawText(boardLeft, top + 163, 'Loot = unequipped items it is carrying: they count while it is home, and are dropped if it is destroyed.', [150, 150, 150], 'left', '13px Arial');
         // Score over time.
         const boardWidth = this.paper.CANVAS_WIDTH - boardLeft - 10;
-        const chartTop = top + 175, chartHeight = 230;
+        const chartTop = top + 186, chartHeight = 219; // below the two lines above, clear of them
         this.drawScoreChart(boardLeft, chartTop, boardWidth, chartHeight);
         // The latest kills, raids and big banks (the full list is under the canvas).
         const feedTop = chartTop + chartHeight + 25;
@@ -916,7 +931,9 @@ class Game {
         return entry.replace(/ at \(\d+, \d+\)/g, '');
     }
     // Why checkAction turned down what a program returned, in words.
-    whyInvalid(raw) {
+    whyInvalid(raw, python = false) {
+        if (python)
+            return raw === undefined || raw === null ? 'run returned nothing (return an action, such as return Scan())' : 'run returned something that isn\'t an action';
         if (raw === undefined || raw === null)
             return 'run returned nothing (return an action, such as new Scan())';
         if (typeof raw !== 'object')

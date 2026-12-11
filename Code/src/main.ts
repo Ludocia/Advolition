@@ -394,8 +394,23 @@ function signTest(better: number, worse: number): number {
     return Math.min(1, 2 * tail / Math.pow(2, n));
 }
 
+// Text cut to at most max characters, at a word, with … when cut.
+function shorten(text: string, max: number): string {
+    if (text.length <= max) return text;
+    const cut = text.slice(0, max - 1), space = cut.lastIndexOf(' ');
+    return (space > max * 0.6 ? cut.slice(0, space) : cut).replace(/[\s,;:.]+$/, '') + '…';
+}
+
 // What to check for the most common failed action in a Test against.
-function failureHint(reason: string): string {
+function failureHint(reason: string, py: boolean = false): string {
+    if (py) {
+        if (/no Scanner equipped/.test(reason)) return 'Your robot has no Scanner equipped, so it can\'t see. Check that the Equip(\'Scanner\') line (or gear_up(my)) is returned, and that item names match exactly.';
+        if (/blocked by/.test(reason)) return 'Your robot keeps walking into something. go_to(my, target) finds a way round walls and other robots.';
+        if (/not a valid action/.test(reason)) return 'Your run(my) doesn\'t return an action on every turn. Make sure every way through run ends with return, such as return Scan().';
+        if (/inventory full/.test(reason)) return 'Your robot tries to pick things up when it can\'t carry more. Check len(me(my).items) against me(my).stats.maxCarry first (pick_up_here does).';
+        if (/banked too recently|locked/.test(reason)) return 'Your robot keeps trying to take locked items. Use can_take to check first (pick_up_here does).';
+        if (!/has no|no <item>/.test(reason)) return 'Read me(my).lastAction.reason in your program to see why, and stop repeating an action that fails.';
+    }
     if (/no Scanner equipped/.test(reason)) return 'Your robot has no Scanner equipped, so it can\'t see. Check the item names in your Equip actions: they must match exactly, such as new Equip(\'Scanner\').';
     if (/has no|no <item>/.test(reason)) return 'Your robot names an item it doesn\'t have, or that isn\'t there. Check the spelling of item names (they are case-sensitive), and check that the item is really there before you use it.';
     if (/blocked by/.test(reason)) return 'Your robot keeps walking into something. Use findPath to get round walls, and step around other robots.';
@@ -440,8 +455,9 @@ async function runMatchup(name: string, code: string, opponentFile: string, coun
     const shownName = names.includes(name) ? `${name} (yours)` : name;
 
     const mine = { scores: [] as number[], won: [] as number[], wins: 0, deaths: 0, kills: 0, lostOnDeath: 0, raidedFromMe: 0, raidedByMe: 0, notHome: 0, lostAway: 0, stuck: 0, atHome: 0, errors: 0, firstError: '', seen: [] as number[] };
-    const relocks = /\bexpiringItems\s*\(/.test(code);   // does the robot already re-lock its pile?
-    const shows = /\bthis\.show\s*\(/.test(code);   // does it draw its plans?
+    const py = SandboxedBot.isPython(code);
+    const relocks = py ? /\b(relock|expiring_items)\s*\(/.test(code) : /\bexpiringItems\s*\(/.test(code);   // does the robot already re-lock its pile?
+    const shows = py ? /(^|[^\w.])(show|go_to)\s*\(/m.test(code) : /\bthis\.show\s*\(/.test(code);   // does it draw its plans?
     // The tests of this robot against these opponents kept in this browser,
     // newest first, one per version of the code. Battle n is on the same map
     // every time, so a new version is compared battle by battle with the
@@ -472,22 +488,25 @@ async function runMatchup(name: string, code: string, opponentFile: string, coun
             { worth: mine.lostOnDeath, tip: 'Your robot loses the most when it is destroyed while carrying loot. Avoid fights you would lose (duel), and run home when shot: see tutorial lesson 5 (Survivor).' },
             // Raids count as a leak only for what the robot loses beyond what it raids itself.
             { worth: Math.max(0, mine.raidedFromMe - mine.raidedByMe), tip: relocks
-                ? `${oneOpponent ? opponent + ' takes' : 'The other robots take'} more from your nest than your robot takes back, even though your robot re-locks its pile. It can only re-lock while it is home, so the locks run out while it is away. You could come home before the first lock runs out (the nestUnlockIn helper, in the Helpers panel, says when), but trips home cost collecting time, so test whether it pays.`
-                : `${oneOpponent ? opponent + ' takes' : 'The other robots take'} more from your nest than your robot takes back. Items you bank are only safe for 1,200 ticks; picking them up and putting them down again at home restarts that. Tutorial lesson 6 shows how (the expiringItems helper, in the Helpers panel), and "Defending your nest" in How to play explains it.` },
-            { worth: mine.lostAway, tip: 'Your robot is often away from home when the game ends, so neither its loot nor its own worth count. Make it head home in time: tutorial lesson 4 (Timekeeper) shows how (the ticksToReach and timeForTrip helpers, in the Helpers panel).' },
+                ? `${oneOpponent ? opponent + ' takes' : 'The other robots take'} more from your nest than your robot takes back, even though your robot re-locks its pile. It can only re-lock while it is home, so the locks run out while it is away. You could come home before the first lock runs out (the ${py ? 'nest_unlock_in' : 'nestUnlockIn'} helper, in the Helpers panel, says when), but trips home cost collecting time, so test whether it pays.`
+                : `${oneOpponent ? opponent + ' takes' : 'The other robots take'} more from your nest than your robot takes back. Items you bank are only safe for 1,200 ticks; picking them up and putting them down again at home restarts that. ${py ? 'Add relock(my) after bank(my), as the Python Strategist does' : 'Tutorial lesson 6 shows how (the expiringItems helper, in the Helpers panel)'}, and "Defending your nest" in How to play explains it.` },
+            { worth: mine.lostAway, tip: 'Your robot is often away from home when the game ends, so neither its loot nor its own worth count. Make it head home in time: ' + (py
+                ? 'check if time_to_go_home(my): return go_to(my, home(my), \'home\') early in run, and only go places has_time(my, target) says there\'s time for.'
+                : 'tutorial lesson 4 (Timekeeper) shows how (the ticksToReach and timeForTrip helpers, in the Helpers panel).') },
         ].sort((a, b) => b.worth - a.worth);
         const failedPerGame = failed / Math.max(1, games);
         const topFailure = [...failures.entries()].sort((a, b) => b[1] - a[1])[0];
         const neverHome = games > 0 && mine.notHome === games && mine.scores.every(s => s === 0);
         const advice = !done ? '' : mine.errors > 0 ? `Fix the program errors first: they cost your robot its turn.${mine.firstError ? ` The first was "${mine.firstError}". ${SandboxedBot.runtimeHint(mine.firstError)}` : ''} Its log shows the line.`
-            : failedPerGame >= MANY_FAILURES && topFailure ? `Something is wrong: your robot's actions fail about ${fmt(Math.round(failedPerGame))} times a game, most often "${topFailure[0]}". ${failureHint(topFailure[0])} Its log in the arena shows each one.`
+            : failedPerGame >= MANY_FAILURES && topFailure ? `Something is wrong: your robot's actions fail about ${fmt(Math.round(failedPerGame))} times a game, most often "${topFailure[0]}". ${failureHint(topFailure[0], py)} Its log in the arena shows each one.`
             : neverHome ? `Your robot never came home, so it scored nothing: only what's on its nest counts (and the robot itself while it's home). That's expected for tutorial lesson 1, which only explores; its "Map seen" above shows how much it uncovered. Lesson 2 (Collector) shows how to bring items home.`
             : mine.atHome / Math.max(1, games) >= 4000 ? `Your robot spends most of the game at home (${fmt(per(mine.atHome))} ticks a game), so it collects little. Find out what keeps it there: battle it with "Show plans" ticked, or read its log for the reason it goes home.`
             : mine.stuck / Math.max(1, games) >= 1000 ? 'Your robot spends a long time in one spot away from home, going nowhere.' + (shows
                 ? ' Battle it with "Show plans" ticked to see where it is trying to go.'
+                : py ? ' To see where it is trying to go, add show(target, \'a note\') before it moves (go_to does this for you), then battle it with "Show plans" ticked.'
                 : ' To see where it is trying to go, add this.show(target, \'a note\') before it moves (as the tutorial lessons from lesson 2 on do), then battle it with "Show plans" ticked.') + ' See "Showing your robot\'s plan" in How to play.'
             : leaks[0].worth / Math.max(1, games) >= 20 ? leaks[0].tip
-            : failedPerGame >= 20 ? 'Your robot repeats actions that fail. Its log in the arena says why each one failed (in your program, me.lastAction.reason); see "Debugging your robot" in How to play.'
+            : failedPerGame >= 20 ? `Your robot repeats actions that fail. Its log in the arena says why each one failed (in your program, ${py ? 'me(my).lastAction.reason' : 'me.lastAction.reason'}); see "Debugging your robot" in How to play.`
             : 'No big leaks. To score more, find more: patrol for new items, race for hub prizes, or raid unlocked nests.';
         const problemText = [...problems].map(p => `<p class="message error">${escapeHtml(p)}</p>`).join('');
         // Before and after: did the change help?
@@ -534,14 +553,25 @@ async function runMatchup(name: string, code: string, opponentFile: string, coun
                     line('This version', mine.scores, mine.won) + others.map((v, i) => line(labels[i], v.scores, v.won)).join('') + '</tbody></table>';
             }
         } else if (done && games === count && !versions.length) {
-            compare = `This is the first test of "${name}" against ${opponent}. Change something and test again: the next test is compared with this one, battle by battle. Tests are matched by the robot's name, so keep its name (its @name or class name) the same.`;
+            compare = `This is the first test of "${name}" against ${opponent}. Change something and test again: the next test is compared with this one, battle by battle. Tests are matched by the robot's name, so keep its name (its @name${py ? '' : ' or class name'}) the same.`;
         }
         if (games === 0) { panel.innerHTML = `<h3>${heading}</h3>${problemText}`; return; }
+        // The result in one sentence: did it beat the other robots?
+        const headToHead = () => {
+            const wins = Math.round(mine.wins * 10) / 10;
+            if (!oneOpponent) return `Your robot had the top score in ${fmt(wins)} of ${games} battles.`;
+            const diffs = mine.scores.map((score, g) => score - rivals[0].scores[g]);
+            const ahead = diffs.filter(d => d > 0).length, mean = avg(diffs), se = stdErr(diffs);
+            const verdict = Math.abs(mean) > 2 * se ? (mean > 0 ? `it clearly beats ${opponent}` : `${opponent} is clearly better`)
+                : `it's too close to call: the two are about even on these maps`;
+            return `Your robot beat ${opponent} in ${ahead} of ${games} battles and scored ${Math.round(Math.abs(mean))} points a battle ${mean >= 0 ? 'more' : 'less'} on average (± ${Math.round(se)}), so ${verdict}.`;
+        };
         panel.innerHTML = `<h3>${heading}</h3>
             <table><thead><tr><th>Robot</th><th>Wins</th><th>Average score</th></tr></thead><tbody>
             <tr><td>${escapeHtml(shownName)}</td><td>${fmt(mine.wins)}</td><td>${games ? Math.round(avg(mine.scores)) + (games > 1 ? ' ± ' + Math.round(stdErr(mine.scores)) : '') : '–'}</td></tr>
             ${rivals.map(r => `<tr><td>${escapeHtml(r.name)}</td><td>${fmt(r.wins)}</td><td>${games ? Math.round(avg(r.scores)) + (games > 1 ? ' ± ' + Math.round(stdErr(r.scores)) : '') : '–'}</td></tr>`).join('')}
             </tbody></table>
+            ${done && games >= 5 ? `<p class="message">${escapeHtml(headToHead())}</p>` : ''}
             <h4>Where ${escapeHtml(shownName)}'s points went (per game, over ${games} finished ${games === 1 ? 'battle' : 'battles'})</h4>
             <table class="leaks"><tbody>
             ${row('Destroyed', `${fmt(Math.round(mine.deaths / Math.max(1, games) * 10) / 10)} times`, `dropping ${per(mine.lostOnDeath)} worth of loot`)}
@@ -665,7 +695,7 @@ async function runMatchup(name: string, code: string, opponentFile: string, coun
         const seen = game.scanData[me].scanTime;
         mine.seen.push(Math.round(100 * seen.reduce((sum, column) => sum + column.filter(t => t >= 0).length, 0) / (seen.length * (seen[0] || []).length || 1)));
         mine.errors += errorLines.reduce((sum, line) => sum + line.count, 0);
-        if (!mine.firstError && errorLines.length) mine.firstError = errorLines[0].entry.slice(0, 120);
+        if (!mine.firstError && errorLines.length) mine.firstError = shorten(errorLines[0].entry, 300);
     }
     // For a longer test, play the earlier version on the maps it hasn't been
     // tested on yet, so the two can be compared battle by battle.

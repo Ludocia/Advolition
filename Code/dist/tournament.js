@@ -131,7 +131,13 @@ var Tournament;
         el('tournament-clear').disabled = running > 0 || !entries.length;
         const size = Number(el('tournament-size').value), games = Number(el('tournament-games').value);
         const total = Math.ceil(ready / size) * games;
-        el('tournament-plan').textContent = ready >= 2 ? `${total} battles in all, about ${Math.max(1, Math.round(total * 3 / 60))} ${Math.round(total * 3 / 60) > 1 ? 'minutes' : 'minute'} (more on a slow computer).` : '';
+        // About 3 s a battle; a battle with a Python robot in it takes about
+        // 10 s (Python runs slower, and starts up for each battle).
+        const python = entries.filter(e => !e.problem && SandboxedBot.isPython(e.code)).length / Math.max(1, ready);
+        const seconds = total * (3 + 7 * (1 - Math.pow(1 - python, Math.min(size, ready))));
+        const minutes = Math.max(1, Math.round(seconds / 60));
+        el('tournament-plan').textContent = ready >= 2 ? `${total} battles in all, about ${minutes} ${minutes > 1 ? 'minutes' : 'minute'}` +
+            ` (more on a slow computer${python > 0 ? '; Python robots make battles slower' : ''}, and robots with errors on every turn slow their battles down too).` : '';
     }
     // Splits the robots into groups of up to `size`, as even as possible, with no group of one.
     function groups(ids, size) {
@@ -247,21 +253,27 @@ var Tournament;
         const f1 = (n) => (Math.round(n * 10) / 10).toString();
         el('tournament-results').innerHTML = `<h3>Standings${done ? '' : ' so far'}</h3>
             <table><thead><tr><th>Place</th><th>Robot</th><th>Battles</th><th>Wins</th><th>Average score</th><th>Average place</th><th>Kills</th><th>Deaths</th><th>Program errors</th></tr></thead><tbody>
-            ${rows.map((s, i) => `<tr><td>${i + 1}</td><td>${escapeText(s.entry.name)}</td><td>${s.scores.length}</td><td>${f1(s.wins)}</td>` +
+            ${rows.map((s, i) => `<tr><td>${i + 1}</td><td>${escapeText(s.entry.name)}${s.errors / s.scores.length >= 100 ? ' <span class="error">(program errors on most turns)</span>' : ''}</td><td>${s.scores.length}</td><td>${f1(s.wins)}</td>` +
             `<td>${Math.round(mean(s.scores))}${s.scores.length > 1 ? ' ± ' + Math.round(spread(s.scores)) : ''}</td><td>${f1(mean(s.places))}</td>` +
             `<td>${s.kills}</td><td>${s.deaths}</td><td>${s.errors}</td></tr>`).join('')}
             </tbody></table>
-            <p class="hint">Robots are ranked by average score. One battle is mostly luck (the map, where the nests are, who is nearby), so each robot plays many, in different groups. The ± shows how uncertain each average is: two robots whose averages are closer than their ± are about equally good. The same robots, loaded in the same order, always get the same results.</p>
+            ${unable().length ? `<p class="message error">Couldn't battle (not in the standings): ${unable().map(e => `${escapeText(e.name)} (${escapeText(e.file)}): ${escapeText(e.problem)}`).join('; ')}</p>` : ''}
+            <p class="hint">Robots are ranked by average score. A robot that does nothing still scores a little (the worth of its own gear, at home), so check the Program errors column too. One battle is mostly luck (the map, where the nests are, who is nearby), so each robot plays many, in different groups. The ± shows how uncertain each average is: two robots whose averages are closer than their ± are about equally good. The same robots, loaded in the same order, always get the same results.</p>
             ${done ? '<p><button id="tournament-csv" class="primary">Save results as CSV</button> <button id="tournament-games-csv">Save every battle as CSV</button></p>' : ''}`;
         const csv = document.getElementById('tournament-csv');
         if (csv)
-            csv.onclick = () => save('tournament-standings.csv', [['Place', 'Robot', 'File', 'Battles', 'Wins', 'Average score', 'Uncertainty (±)', 'Average place', 'Kills', 'Deaths', 'Program errors'],
-                ...rows.map((s, i) => [i + 1, s.entry.name, s.entry.file, s.scores.length, f1(s.wins), Math.round(mean(s.scores)), Math.round(spread(s.scores)), f1(mean(s.places)), s.kills, s.deaths, s.errors])]);
+            csv.onclick = () => save('tournament-standings.csv', [['Place', 'Robot', 'Designer', 'File', 'Language', 'Battles', 'Wins', 'Average score', 'Uncertainty (±)', 'Average place', 'Kills', 'Deaths', 'Program errors', 'Problem'],
+                ...rows.map((s, i) => [i + 1, s.entry.name, designer(s.entry), s.entry.file, language(s.entry), s.scores.length, f1(s.wins), Math.round(mean(s.scores)), Math.round(spread(s.scores)), f1(mean(s.places)), s.kills, s.deaths, s.errors, s.errors / s.scores.length >= 100 ? 'program errors on most turns' : '']),
+                ...unable().map(e => ['', e.name, designer(e), e.file, language(e), 0, '', '', '', '', '', '', '', `couldn't battle: ${e.problem}`])]);
         const games = document.getElementById('tournament-games-csv');
         if (games)
-            games.onclick = () => save('tournament-battles.csv', [['Round', 'Group', 'Map seed', 'Robot', 'Score', 'Place'],
-                ...played.flatMap(p => p.names.map((name, k) => [p.round, p.group, p.seed, name, p.scores[k], 1 + p.scores.filter(o => o > p.scores[k]).length]))]);
+            games.onclick = () => save('tournament-battles.csv', [['Round', 'Group', 'Map seed', 'Robot', 'Designer', 'File', 'Score', 'Place'],
+                ...played.flatMap(p => p.names.map((name, k) => { const e = entries.find(x => x.name === name); return [p.round, p.group, p.seed, name, e ? designer(e) : '', e ? e.file : '', p.scores[k], 1 + p.scores.filter(o => o > p.scores[k]).length]; }))]);
     }
+    // The robots that couldn't battle, and a robot's designer and language.
+    const unable = () => entries.filter(e => e.problem);
+    const designer = (e) => (Cards.describe(e.code).fields.designer || '').trim();
+    const language = (e) => SandboxedBot.isPython(e.code) ? 'Python' : 'JavaScript';
     function save(fileName, rows) {
         const cell = (v) => { const t = String(v); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
         const blob = new Blob([rows.map(r => r.map(cell).join(',')).join('\n') + '\n'], { type: 'text/csv' });

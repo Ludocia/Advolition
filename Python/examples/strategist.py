@@ -1,12 +1,33 @@
 # @name Py Strategist
 # @description Tutorial lesson 6 in Python: collect, bank, re-lock, raid and race for hub prizes.
 # @designer Advolition
-# @version 1.0
+# @version 1.1
 #
 # Tutorial lesson 6 (Strategist) in Python, written with the library's
-# one-line steps: collect, bank, re-lock, raid, race for hub prizes, and
-# fight back only when it would win. It plays exactly like the JavaScript
-# lesson 6.
+# one-line steps. It plays exactly like the JavaScript lesson 6.
+#
+# WHAT THIS ROBOT SHOWS
+# Items banked on a nest are locked for 1,200 ticks: only the owner can take
+# them. After that, anyone standing on the nest can (a raid). So besides
+# collecting and banking, it has three plays:
+#   - RAID: best_item(my, raid=True) also finds unlocked items on other
+#     robots' nests. memory=memory skips tiles where a Take just failed.
+#   - DEFEND: relock(my) picks up a banked item that's about to unlock, and
+#     bank(my) puts it down again next turn, which restarts its lock.
+#   - RACE: from tick 5,000 a prize appears in the middle of the hub every
+#     500 ticks; ticks_until_hub_prize and hub_center say when and where.
+# The steps are checked in order, and the first one that applies is this
+# turn's action. lambda item: ... is a small function written in one line,
+# for helpers that ask "which items?" or "which tiles?".
+#
+# TRY THIS (after each change: Apply changes, then Test against)
+# - Turn one play off and test: delete `or relock(my)` in step 5, or change
+#   raid=True to raid=False in step 10. Which play is worth the most?
+# - Step 8 goes home with 60 worth of loot. Try 30 or 120.
+# - Step 7 scans on every 4th turn (turns % 4 == 1). Try every 6th or 8th.
+# - Last: give it your own @name and @designer above, then Save as card.
+#   (Test against compares a robot with its earlier tests by name, so
+#   renaming starts a new comparison.)
 
 from advolition import *
 
