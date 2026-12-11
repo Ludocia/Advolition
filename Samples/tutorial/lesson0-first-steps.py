@@ -1,11 +1,13 @@
-# @name First Steps Py
-# @description Tutorial lesson 0 in Python: visit the corners, then go home.
-# @designer Advolition
-# @version 1.1
+# Lesson 0: First steps
+#
+# @name First Steps
+# @description Tutorial lesson 0. Plain Python: visit the corners, then go home.
+# @designer Advolition tutorial
+# @version 2.0
 #
 # WHAT THIS LESSON TEACHES
 # Variables, if/else, lists, a for loop and a function of your own, in
-# Python. It plays exactly like the JavaScript lesson 0.
+# plain Python. (lesson0-first-steps.js is the same robot in JavaScript.)
 #
 # The game calls your function run(my) every time your robot is ready to
 # act. my is everything your robot knows (its map, its items, the time
@@ -23,7 +25,7 @@
 #   3. goes home when the game is nearly over (a robot and what it carries
 #      only count for its score if it's home when the game ends),
 #   4. otherwise walks to the places in its list, one after another.
-# It doesn't pick anything up: the robots in the next examples do.
+# It doesn't pick anything up: the robots in the next lessons do.
 #
 # TRY THIS (after each change, press Apply changes, then pick Gatherer from
 # Test against on the slot: it plays 10 battles and says what changed)

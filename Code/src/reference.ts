@@ -222,7 +222,7 @@ namespace Reference {
 
     let panel: HTMLElement | null = null;
     let python = false;   // show the Python version of each entry
-    try { python = localStorage.getItem('advolition.helpers-language') === 'python'; } catch (e) { }
+    try { python = localStorage.getItem('advolition.helpers-language') !== 'javascript'; } catch (e) { }
 
     const snake = (name: string) => name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase();
 

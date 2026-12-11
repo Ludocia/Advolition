@@ -1,4 +1,4 @@
-# @name Py Starter
+# @name Starter
 # @description A first Python robot, built from the library's one-line steps.
 # @designer Advolition
 # @version 1.1

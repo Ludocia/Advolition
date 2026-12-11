@@ -19,7 +19,7 @@ Reading the game data
 `my` is the robot's scan data. Read it with either style:
     my['gameTime']  or  my.gameTime
     me(my)['items'] or  me(my).items
-Field names are the game's own (camelCase), as listed under "myData" in How
+Field names are the game's own (camelCase), as listed under "my (myData in JavaScript)" in How
 to play. Lists work like Python lists (len, for, [i], [-1], slices).
 
 Positions

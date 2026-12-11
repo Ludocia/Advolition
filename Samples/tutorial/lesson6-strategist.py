@@ -1,10 +1,17 @@
-# @name Py Strategist
-# @description Tutorial lesson 6 in Python: collect, bank, re-lock, raid and race for hub prizes.
-# @designer Advolition
-# @version 1.1
+# Lesson 6: Strategist
 #
-# Tutorial lesson 6 (Strategist) in Python, written with the library's
-# one-line steps. It plays exactly like the JavaScript lesson 6.
+# @name Strategist
+# @description Tutorial lesson 6. Collects, banks, re-locks, raids other nests and races for hub prizes.
+# @designer Advolition tutorial
+# @version 2.0
+#
+# This lesson is written with the library's one-line steps: the things you
+# wrote out yourself in lessons 1 to 5 (gear up, bank, pick up, go home in
+# time, fire back) come ready-made as gear_up(my), bank(my), pick_up_here(my),
+# time_to_go_home(my), fire_back(my, memory) and so on. Each returns an
+# action, or None when it doesn't apply, so "action = bank(my) or relock(my)"
+# tries one, then the other. (lesson6-strategist.js is the same robot in
+# JavaScript, written out in full.)
 #
 # WHAT THIS ROBOT SHOWS
 # Items banked on a nest are locked for 1,200 ticks: only the owner can take

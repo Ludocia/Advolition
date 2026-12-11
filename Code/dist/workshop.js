@@ -307,7 +307,8 @@ new MyRobot();
         file.className = 'visually-hidden'; // still reachable with Tab, unlike `hidden`
         fileLabel.append(file);
         const newButton = el('button', '', 'New robot');
-        const newPython = el('button', '', 'New Python robot');
+        newButton.title = 'Start a new Python robot from a template';
+        const newJavaScript = el('button', '', 'New JavaScript robot');
         const reviewButton = el('button', '', 'Review code');
         const saveCard = el('button', '', 'Save as card');
         const saveScript = el('button', '', 'Save script');
@@ -319,7 +320,7 @@ new MyRobot();
         test.append(new Option(`${MATCHUP_LABEL}…`, ''));
         for (const [file, label] of OPPONENTS)
             test.append(new Option(label, file));
-        actions.append(fileLabel, newButton, newPython, reviewButton, saveCard, saveScript, test, clear);
+        actions.append(fileLabel, newButton, newJavaScript, reviewButton, saveCard, saveScript, test, clear);
         side.append(status, actions);
         body.append(cardBox, side);
         const review = el('div', 'slot-review');
@@ -386,15 +387,15 @@ new MyRobot();
                 loadFile(i, f);
         });
         newButton.onclick = () => {
-            if (slots[i].code && !confirm('Replace the robot in this slot with a new, blank robot?'))
+            if (slots[i].code && !confirm('Replace the robot in this slot with a new robot?'))
                 return;
-            setSlot(i, TEMPLATE, 'New robot', 'A new robot from the template. Edit its code below.');
+            setSlot(i, PY_TEMPLATE, 'New robot', 'A new robot from the template. Edit its code below. Python starts the first time it battles, which takes a few seconds.');
             openReview(i, true);
         };
-        newPython.onclick = () => {
-            if (slots[i].code && !confirm('Replace the robot in this slot with a new Python robot?'))
+        newJavaScript.onclick = () => {
+            if (slots[i].code && !confirm('Replace the robot in this slot with a new JavaScript robot?'))
                 return;
-            setSlot(i, PY_TEMPLATE, 'New Python robot', 'A new Python robot from the template. Edit its code below. Python starts the first time it battles, which takes a few seconds.');
+            setSlot(i, TEMPLATE, 'New JavaScript robot', 'A new JavaScript robot from the template. Edit its code below.');
             openReview(i, true);
         };
         // Reviewing and editing
@@ -781,17 +782,23 @@ new Wanderer();`;
         ['sprinter.js', 'Sprinter (speedster)'],
         ['gatherer.js,prospector.js,bounty-hunter.js', 'Gatherer + Prospector + Bounty Hunter'],
     ];
+    // Python lessons first; the JavaScript versions play exactly the same.
     Workshop.LESSONS = [
-        { file: 'lesson0-first-steps.js', title: '0. First steps: plain JavaScript' },
-        { file: 'lesson1-explorer.js', title: '1. Explorer: scan and explore' },
-        { file: 'lesson2-collector.js', title: '2. Collector: take items, bank them' },
-        { file: 'lesson3-patroller.js', title: '3. Patroller: find new items' },
-        { file: 'lesson4-timekeeper.js', title: '4. Timekeeper: be home at the end' },
-        { file: 'lesson5-survivor.js', title: '5. Survivor: fight or run' },
-        { file: 'lesson6-strategist.js', title: '6. Strategist: raid, defend, race' },
-        { file: 'python:lesson0_first_steps.py', title: 'Python: lesson 0, first steps' },
-        { file: 'python:starter.py', title: 'Python: a first robot from one-line steps' },
-        { file: 'python:strategist.py', title: 'Python: lesson 6, Strategist' },
+        { file: 'lesson0-first-steps.py', title: '0. First steps: plain Python' },
+        { file: 'lesson1-explorer.py', title: '1. Explorer: scan and explore' },
+        { file: 'lesson2-collector.py', title: '2. Collector: take items, bank them' },
+        { file: 'lesson3-patroller.py', title: '3. Patroller: find new items' },
+        { file: 'lesson4-timekeeper.py', title: '4. Timekeeper: be home at the end' },
+        { file: 'lesson5-survivor.py', title: '5. Survivor: fight or run' },
+        { file: 'lesson6-strategist.py', title: '6. Strategist: raid, defend, race' },
+        { file: 'python:starter.py', title: 'Starter: a first robot from one-line steps' },
+        { file: 'lesson0-first-steps.js', title: 'JavaScript 0. First steps: plain JavaScript' },
+        { file: 'lesson1-explorer.js', title: 'JavaScript 1. Explorer' },
+        { file: 'lesson2-collector.js', title: 'JavaScript 2. Collector' },
+        { file: 'lesson3-patroller.js', title: 'JavaScript 3. Patroller' },
+        { file: 'lesson4-timekeeper.js', title: 'JavaScript 4. Timekeeper' },
+        { file: 'lesson5-survivor.js', title: 'JavaScript 5. Survivor' },
+        { file: 'lesson6-strategist.js', title: 'JavaScript 6. Strategist' },
     ];
     // Loads a tutorial lesson into the first empty slot and opens its code.
     async function loadLesson(file) {
@@ -810,10 +817,13 @@ new Wanderer();`;
             const response = await fetch(python ? `Python/examples/${file.slice('python:'.length)}` : `Samples/tutorial/${file}`);
             if (!response.ok)
                 throw new Error(response.statusText);
+            const code = await response.text();
             if (python)
-                setSlot(i, await response.text(), `Python example: ${lesson.title.replace(/^Python: /, '')}`, 'Python robot loaded. Python starts the first time it battles, which takes a few seconds. Read the notes at the top of its code; How to play has a section on Python robots.');
-            else
-                setSlot(i, await response.text(), `Tutorial: ${lesson.title.split(':')[0].replace(/^(\d)\./, 'lesson $1')}`, 'Tutorial lesson loaded. Read the notes at the top of its code, then try the ideas under TRY THIS.');
+                setSlot(i, code, 'Example: Starter', 'Example robot loaded. Python starts the first time it battles, which takes a few seconds. Read the notes at the top of its code.');
+            else {
+                const js = file.endsWith('.js');
+                setSlot(i, code, `Tutorial: lesson ${file.charAt(6)}${js ? ' (JavaScript)' : ''}`, 'Tutorial lesson loaded. Read the notes at the top of its code, then try the ideas under TRY THIS.' + (js ? '' : ' Python starts the first time it battles, which takes a few seconds.'));
+            }
             openReview(i, true);
             if (message)
                 message.textContent = '';
@@ -840,7 +850,8 @@ new Wanderer();`;
     }
     Workshop.loadSamples = loadSamples;
     async function addSamples() {
-        const samples = ['Samples/gatherer.js', 'Samples/sentinel.js', 'Samples/prospector.js', 'Samples/pirate.js', 'Samples/bounty-hunter.js', 'Samples/bulwark.js', 'Samples/sprinter.js'];
+        // The Python samples (each plays exactly like its JavaScript version in Samples/*.js).
+        const samples = ['Samples/gatherer.py', 'Samples/sentinel.py', 'Samples/prospector.py', 'Samples/pirate.py', 'Samples/bounty-hunter.py', 'Samples/bulwark.py', 'Samples/sprinter.py'];
         const empty = slots.map((s, i) => s.code ? -1 : i).filter(i => i >= 0);
         const message = document.getElementById('workshop-message');
         if (empty.length === 0) {

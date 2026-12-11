@@ -313,6 +313,29 @@ class SandboxedBot {
     // without return (or =) does nothing.
     static PYTHON_ACTIONS = ['Scan', 'Move', 'Take', 'Drop', 'Equip', 'Unequip', 'Attack', 'Say',
         'go_to', 'gear_up', 'bank', 'pick_up_here', 'relock', 'fire_back'];
+    // Python's random module, drawing from the same seeded sequence as a
+    // JavaScript robot's Math.random (mulberry32), so a game replays exactly
+    // and int(random.random() * n) picks what Math.floor(Math.random() * n) does.
+    static SEEDED_RANDOM = `
+import random
+class _SeededRandom(random.Random):
+    def seed(self, a=None, version=2):
+        self._state = int(a or 0) & 0xFFFFFFFF
+        super().seed(a)
+    def random(self):
+        mask = 0xFFFFFFFF
+        self._state = (self._state + 0x6D2B79F5) & mask
+        t = self._state
+        t = ((t ^ (t >> 15)) * (t | 1)) & mask
+        t = t ^ ((t + (((t ^ (t >> 7)) * (t | 61)) & mask)) & mask)
+        return ((t ^ (t >> 14)) & mask) / 4294967296
+def _seed_random(seed):
+    inst = _SeededRandom(seed)
+    random._inst = inst
+    for name in dir(inst):
+        if not name.startswith('_') and callable(getattr(inst, name)) and hasattr(random, name):
+            setattr(random, name, getattr(inst, name))
+_seed_random`;
     // Mistakes in a Python robot that show before it runs.
     static lintPython(code, itemNames = []) {
         const found = [];
@@ -642,7 +665,7 @@ self.onmessage = async (event) => {
                 ${SandboxedBot.lockdownSource()}
             }
             py.FS.writeFile('/home/pyodide/advolition.py', message.lib);
-            py.runPython('import random; random.seed(' + (message.seed >>> 0) + ')');
+            py.runPython(${JSON.stringify(SandboxedBot.SEEDED_RANDOM)})(message.seed >>> 0);
             turn = py.runPython(TURN);
             // The program runs as a module of its own, registered like an
             // imported one (dataclasses and pickle look it up there).

@@ -1,8 +1,10 @@
 # Python robots
 
-`advolition.py` is a Python library for writing Advolition robots in Python. It runs in the browser with [Pyodide](https://pyodide.org) (real Python compiled to WebAssembly), alongside the JavaScript robots.
+`advolition.py` is the Python library every Advolition robot imports. It runs in the browser with [Pyodide](https://pyodide.org) (real Python compiled to WebAssembly). Python is the game's main language; JavaScript robots still work and can battle Python ones.
 
-Python robots play in the game like JavaScript ones: load one from the workshop's **Tutorial lessons** menu (the three examples below) or as a `.py` script or card, then battle, Test against, or enter it in the class tournament. The game runs Python with the copy of Pyodide in [Code/vendor/pyodide](../Code/vendor/pyodide), so nothing is loaded from other sites. The Python port of tutorial lesson 6 ([examples/strategist.py](examples/strategist.py)) scores exactly the same as the JavaScript lesson in all 32 games of the standard comparison (maps 300–307, every seat, against Gatherer, Prospector and Bounty Hunter: 519 ± 34 both).
+Load a Python robot from the workshop's **Tutorial lessons** menu, press **New robot**, or load a `.py` script or card, then battle, Test against, or enter it in the class tournament. The game runs Python with the copy of Pyodide in [Code/vendor/pyodide](../Code/vendor/pyodide), so nothing is loaded from other sites.
+
+Every tutorial lesson ([Samples/tutorial](../Samples/tutorial), `lesson0-first-steps.py` to `lesson6-strategist.py`) and every sample robot ([Samples](../Samples), such as `gatherer.py`) has a JavaScript twin with the same name and a `.js` ending. Each pair plays exactly the same moves and scores on the same maps: [tools/parity.js](tools/parity.js) checks this game by game.
 
 ## A Python robot
 
@@ -38,14 +40,14 @@ def run(my):
 
 The "one-line steps" (`gear_up`, `bank`, `pick_up_here`, `relock`, `fire_back`) each return an action, or `None` when they don't apply, so they chain with `or`. (`go_to` always returns an action, a Scan when there's nowhere to go, so check the target before calling it rather than chaining it.)
 
-Examples (in the workshop's Tutorial lessons menu, in this order):
-- [examples/lesson0_first_steps.py](examples/lesson0_first_steps.py): tutorial lesson 0 in Python, using only the basics.
-- [examples/starter.py](examples/starter.py): the robot above. It scores about the same as JavaScript lesson 4 (356 ± 43 in the standard comparison).
-- [examples/strategist.py](examples/strategist.py): tutorial lesson 6, written with the one-line steps.
+Examples (in the workshop's Tutorial lessons menu):
+- [Samples/tutorial](../Samples/tutorial): lessons 0 to 6. Lesson 0 uses only plain Python; lessons 1 to 5 each add one idea; lesson 6 is written with the one-line steps.
+- [examples/starter.py](examples/starter.py) ("Starter" in the menu): the robot above. It scores about the same as lesson 4 (356 ± 43 in the standard comparison).
+- The sample robots in [Samples](../Samples) (`gatherer.py` and so on): longer robots with their own helper functions. They copy the map into plain lists with `to_py` once a turn, which keeps a turn at about 3 to 5 ms.
 
 ## Reading the game data
 
-`my` is the same scan data a JavaScript robot gets (see "myData" in How to play). Read it either way:
+`my` is the same scan data a JavaScript robot gets (see "my (myData in JavaScript)" in How to play). Read it either way:
 
 ```python
 my['gameTime']            my.gameTime
@@ -119,7 +121,7 @@ Code students write themselves runs about 20 times slower in Python than in Java
 - Code with a `def` line, or that imports `advolition`, is Python.
 - Each Python robot gets its own worker, like a JavaScript robot. Pyodide starts first (it needs to download files), then the worker is locked down the same way (no network, storage or other workers) before the robot's code runs.
 - A worker that finishes a battle cleanly is kept for a few minutes, for the next battle with exactly the same code. So a 10-battle Test against starts Python once. Workers are never shared between different code, so one robot can't change Python for another.
-- Every load starts the robot afresh: the library is imported again, `random` is seeded per robot, and `PYTHONHASHSEED` is 0, so the same code always plays the same way.
+- Every load starts the robot afresh: the library is imported again, `random` is seeded per robot, and `PYTHONHASHSEED` is 0, so the same code always plays the same way. `random` draws the same numbers as a JavaScript robot's `Math.random` with the same seed, so `int(random.random() * n)` picks what `Math.floor(Math.random() * n)` picks (the Gatherer uses this for its random side-steps).
 - The robot's code runs as a module of its own (`__robot__`, registered in `sys.modules`), so `dataclasses`, `pickle` and `from __future__ import annotations` work as usual.
 - Errors inside `run` are caught in Python and reported as `Type: message (line N)`, which costs little even for a robot that fails every turn.
 - What `print` writes during a turn (at most 3 lines) goes in the robot's log as `Prints: ...`.
@@ -132,5 +134,6 @@ The tools in [tools/](tools) need Node and Playwright with Chromium. Install Pyo
 cd Python/tools && npm install
 ```
 
-- `node pygames.js lesson6-strategist:strategist.py --seeds 300,301 --capture` plays real battles (against Gatherer, Prospector and Bounty Hunter) with a JavaScript tutorial lesson and its Python version in the same seat on the same maps, and compares their scores. A faithful port scores exactly the same. `--capture` also saves game data for the next test.
+- `node parity.js ../../Samples/gatherer.js ../../Samples/gatherer.py 8` plays 8 games with a JavaScript robot and then its Python port in the same seat on the same maps, and checks that every move matches. It also reports the mean and longest turn time of each.
+- `node pygames.js lesson6-strategist:lesson6-strategist.py --seeds 300,301 --capture` plays real battles (against Gatherer, Prospector and Bounty Hunter) with a JavaScript tutorial lesson and its Python version in the same seat on the same maps, and compares their scores. A faithful port scores exactly the same. `--capture` also saves game data for the next test.
 - `node libtest.js` calls every library function on that saved game data (69 checks, at two moments in a game), including the error messages for wrong arguments.

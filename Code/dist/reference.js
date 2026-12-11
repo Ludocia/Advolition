@@ -209,7 +209,7 @@ var Reference;
     let panel = null;
     let python = false; // show the Python version of each entry
     try {
-        python = localStorage.getItem('advolition.helpers-language') === 'python';
+        python = localStorage.getItem('advolition.helpers-language') !== 'javascript';
     }
     catch (e) { }
     const snake = (name) => name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase();
