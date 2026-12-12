@@ -1,6 +1,6 @@
 # Rubric: the robot project
 
-For the project at the end of the unit (periods 11–12 in the [guide](README.md)): each student starts from tutorial lesson 6 (**6. Strategist**), **Starter** or the workshop's **New robot**, improves it, and hands in the robot (script or card) with their [worksheets](worksheet.md).
+For the project at the end of the unit (periods 13–14 in the [guide](README.md)): each student starts from tutorial lesson 6 (**6. Strategist**), **Starter** or the workshop's **New robot**, improves it, and hands in the robot (script or card) with their [worksheets](worksheet.md).
 
 The tournament place is **not** part of the grade. One battle is mostly luck, and even a 32-battle tournament can only separate robots that differ a lot. Grade what the student controls: how they tested, what they concluded, and their code.
 

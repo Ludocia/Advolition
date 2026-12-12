@@ -44,7 +44,7 @@ def run(my):
     memory.update(my)   # NEW: do this first, every turn
     turns = turns + 1
     robot = me(my)
-    x, y = here(my)
+    here_x, here_y = here(my)     # where we are now
     loot = loot_items(my)
     room = len(robot['items']) < robot['stats']['maxCarry']
 
@@ -75,7 +75,7 @@ def run(my):
     # 5. Pick up a valuable item here (not while running away).
     if not at_home(my) and room and not fleeing:
         for item in items_here(my):
-            if item['stats']['worth'] > 0 and can_take(my, x, y, item):
+            if item['stats']['worth'] > 0 and can_take(my, here_x, here_y, item):
                 if there_is_time(my, here(my), item['stats']['bulk']):
                     return Take(item)
                 break

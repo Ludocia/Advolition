@@ -285,23 +285,58 @@ class SandboxedBot implements Bot {
     // JavaScript robot's Math.random (mulberry32), so a game replays exactly
     // and int(random.random() * n) picks what Math.floor(Math.random() * n) does.
     static SEEDED_RANDOM = `
-import random
-class _SeededRandom(random.Random):
+import random, zlib
+_game_random = None
+if not hasattr(random, '_PlainRandom'):
+    random._PlainRandom = random.Random   # kept once, so loading again doesn't stack subclasses
+class _SeededRandom(random._PlainRandom):
+    # random() is mulberry32, like a JavaScript robot's Math.random;
+    # getrandbits draws whole 32-bit words from the same sequence, so
+    # randint, choice and shuffle are even. With no seed, a new
+    # random.Random() is seeded from the game's own sequence, so it
+    # replays exactly too.
     def seed(self, a=None, version=2):
-        self._state = int(a or 0) & 0xFFFFFFFF
-        super().seed(a)
-    def random(self):
+        if a is None:
+            a = _game_random.getrandbits(32) if _game_random is not None else 0
+        if isinstance(a, int):
+            state = a
+        elif isinstance(a, (str, bytes, bytearray)):
+            state = zlib.crc32(a.encode() if isinstance(a, str) else bytes(a))
+        else:
+            state = zlib.crc32(repr(a).encode())
+        self._state = state & 0xFFFFFFFF
+        super().seed(self._state)
+    def _word(self):
         mask = 0xFFFFFFFF
         self._state = (self._state + 0x6D2B79F5) & mask
         t = self._state
         t = ((t ^ (t >> 15)) * (t | 1)) & mask
         t = t ^ ((t + (((t ^ (t >> 7)) * (t | 61)) & mask)) & mask)
-        return ((t ^ (t >> 14)) & mask) / 4294967296
+        return (t ^ (t >> 14)) & mask
+    def random(self):
+        return self._word() / 4294967296
+    def getrandbits(self, k):
+        if k < 0:
+            raise ValueError('number of bits must be non-negative')
+        value, bits = 0, 0
+        while bits < k:
+            value |= self._word() << bits
+            bits += 32
+        return value & ((1 << k) - 1)
+    def getstate(self):
+        return (self._state, super().getstate())
+    def setstate(self, state):
+        self._state, rest = state
+        super().setstate(rest)
 def _seed_random(seed):
+    global _game_random
+    _game_random = None
     inst = _SeededRandom(seed)
+    _game_random = inst
     random._inst = inst
+    random.Random = _SeededRandom
     for name in dir(inst):
-        if not name.startswith('_') and callable(getattr(inst, name)) and hasattr(random, name):
+        if not name.startswith('_') and callable(getattr(inst, name)) and hasattr(random, name) and name != 'Random':
             setattr(random, name, getattr(inst, name))
 _seed_random`;
 
@@ -311,22 +346,77 @@ _seed_random`;
         const own = new Set<string>();
         for (const m of code.matchAll(/^\s*def\s+(\w+)/gm)) own.add(m[1]);
         for (const m of code.matchAll(/^\s*(\w+)\s*=(?!=)/gm)) own.add(m[1]);
+        // The robot's own attributes and dictionary keys (self.robot_map = ...,
+        // plan['game_time'] = ...) are its own names, not misspelled game fields.
+        for (const m of code.matchAll(/\.([A-Za-z_]\w*)\s*(?:=(?!=)|:\s*\w)/g)) own.add(m[1]);
+        for (const m of code.matchAll(/\[\s*['"]([A-Za-z_]\w*)['"]\s*\]\s*=(?!=)/g)) own.add(m[1]);
+        for (const m of code.matchAll(/^\s*class\s+\w+[^\n]*:\s*\n((?:[ \t]+[^\n]*\n?|\s*\n)*)/gm))
+            for (const f of m[1].matchAll(/^[ \t]+([A-Za-z_]\w*)\s*[:=]/gm)) own.add(f[1]);   // dataclass fields
         const properties = new Map(SandboxedBot.PROPERTIES.map(p => [p.toLowerCase(), p]));
         const items = new Map(itemNames.map(n => [n.toLowerCase(), n]));
         const lines = code.split('\n');
+
+        // Lines to read as code: not inside a triple-quoted string, and not
+        // the continuation of a line whose brackets are still open.
+        const plain: string[] = [];        // each line without comments and strings ('' if not code)
+        const startsInside: boolean[] = [];
+        let triple: string | null = null, depth = 0;
+        for (const raw of lines) {
+            let line = raw;
+            if (triple) {
+                const end = line.indexOf(triple);
+                plain.push(''); startsInside.push(true);
+                if (end >= 0) triple = null;
+                continue;
+            }
+            startsInside.push(depth > 0);
+            const t = line.match(/("""|\'\'\')/);
+            if (t && line.split(t[1]).length === 2) { triple = t[1]; line = line.slice(0, line.indexOf(t[1])); }
+            line = line.replace(/("""|\'\'\')[\s\S]*?\1/g, '""');
+            const text = line.replace(/^((?:[^#'"]|'[^']*'|"[^"]*")*)#.*$/, '$1');
+            const bare = text.replace(/(['"])(?:\\.|(?!\1).)*\1/g, '""');
+            for (const ch of bare) { if ('([{'.includes(ch)) depth++; else if (')]}'.includes(ch)) depth = Math.max(0, depth - 1); }
+            plain.push(text);
+        }
+
+        // Functions of the robot's own that return an action (such as a
+        // walk_to that returns Move(...)): calling one without return does
+        // nothing, like calling Scan() without return.
+        const makesAction = new Set(SandboxedBot.PYTHON_ACTIONS.filter(a => !own.has(a)));
+        const bodies: { name: string, returns: string[] }[] = [];
+        let current: { name: string, indent: number, returns: string[] } | null = null;
+        plain.forEach((text, n) => {
+            if (!text.trim()) return;
+            const indent = text.match(/^\s*/)![0].length;
+            const def = text.match(/^(\s*)def\s+(\w+)/);
+            if (def) { current = { name: def[2], indent: def[1].length, returns: [] }; bodies.push(current); return; }
+            if (current && indent <= current.indent) current = null;
+            const ret = text.match(/^\s*return\s+(.*)$/);
+            if (current && ret) current.returns.push(ret[1]);
+        });
+        for (let changed = true; changed;) {
+            changed = false;
+            for (const f of bodies) {
+                if (makesAction.has(f.name) || !f.returns.length) continue;
+                if (f.returns.some(r => { const first = r.match(/^\(?\s*([A-Za-z_]\w*)\s*\(/); return !!first && makesAction.has(first[1]); })) { makesAction.add(f.name); changed = true; }
+            }
+        }
+
         lines.forEach((raw, n) => {
             const at = (message: string) => found.push({ line: n + 1, message });
-            // Strip a comment (a # outside quotes).
-            const text = raw.replace(/^((?:[^#'"]|'[^']*'|"[^"]*")*)#.*$/, '$1');
+            const text = plain[n];
+            if (!text.trim()) return;
             const bare = text.replace(/(['"])(?:\\.|(?!\1).)*\1/g, '""');   // without strings
             for (const m of bare.matchAll(/\bnew\s+([A-Z]\w*)\s*\(/g))
                 at(`Python has no "new": write ${m[1]}(...), not new ${m[1]}(...).`);
-            const call = bare.match(/^\s*([A-Za-z_]\w*)\s*\(.*\)\s*$/);
-            if (call && SandboxedBot.PYTHON_ACTIONS.includes(call[1]) && !own.has(call[1]))
-                at(`This line makes a ${call[1]}(...) action but doesn't return it, so it does nothing: write return ${call[1]}(...).`);
-            const lone = bare.match(/^\s*([A-Za-z_]\w*)\s*$/);
-            if (lone && !['pass', 'break', 'continue', 'return', 'else', 'try', 'finally'].includes(lone[1]))
-                at(`"${lone[1]}" on its own line does nothing. Did you mean return ${lone[1]}?`);
+            if (!startsInside[n]) {
+                const call = bare.match(/^\s*([A-Za-z_]\w*)\s*\(.*\)\s*$/);
+                if (call && makesAction.has(call[1]))
+                    at(`This line makes a ${call[1]}(...) action but doesn't return it, so it does nothing: write return ${call[1]}(...).`);
+                const lone = bare.match(/^\s*([A-Za-z_]\w*)\s*$/);
+                if (lone && !['pass', 'break', 'continue', 'return', 'else', 'try', 'finally', 'raise', 'yield', 'global', 'nonlocal'].includes(lone[1]))
+                    at(`"${lone[1]}" on its own line does nothing. Did you mean return ${lone[1]}?`);
+            }
             for (const m of text.matchAll(/\.([A-Za-z_]\w*)|\[\s*['"]([A-Za-z_]\w*)['"]\s*\]/g)) {
                 const name = m[1] || m[2], right = properties.get(name.toLowerCase().replace(/_/g, ''));
                 if (right && right !== name && !own.has(name)) at(`"${name}" should probably be "${right}": field names are case-sensitive.`);
@@ -349,12 +439,32 @@ _seed_random`;
         return found.sort((a, b) => a.line - b.line);
     }
 
+    // A plain-words hint for a Python error found when the program loads
+    // (indenting and colons), or ''.
+    static loadHint(error: string): string {
+        if (/TabError/.test(error)) return 'This line mixes tabs and spaces in its indent. Delete the indent and type it again with spaces only, so it lines up with the lines around it.';
+        if (/expected an indented block/.test(error)) return 'After a line that ends with a colon (if, for, def, else...), the next line must be indented further.';
+        if (/unexpected indent/.test(error)) return 'This line is indented more than it should be: line it up with the lines of the same block.';
+        if (/unindent does not match/.test(error)) return 'This line\'s indent doesn\'t line up with any line above it: line it up with the block it belongs to.';
+        if (/expected ':'/.test(error)) return 'A line that starts with if, elif, else, for, while or def must end with a colon (:).';
+        return '';
+    }
+
     // A plain-words hint for a common error while a program runs, or ''.
-    static runtimeHint(error: string): string {
+    // With the program's code, Python hints can tell whether a variable is
+    // made outside run at all.
+    static runtimeHint(error: string, code: string = ''): string {
         // Python
+        const madeOutside = (name: string) => new RegExp(`^${name}\\s*(:[^=]*)?=(?!=)`, 'm').test(code);
         const unbound = error.match(/UnboundLocalError: cannot access local variable '([^']+)'/);
-        if (unbound) return `To change a variable made outside run (such as ${unbound[1]} = ${unbound[1]} + 1), write "global ${unbound[1]}" as the first line inside run.`;
+        if (unbound) {
+            const v = unbound[1];
+            if (code && !madeOutside(v)) return `"${v}" is used before it has a value. If it should keep its value from turn to turn, make it outside run first (such as ${v} = 0 above def run), then write "global ${v}" as the first line inside run. If not, give it a value inside run before using it.`;
+            return `To change a variable made outside run (such as ${v} = ${v} + 1), write "global ${v}" as the first line inside run.`;
+        }
         const pyName = error.match(/NameError: name '([^']+)' is not defined/);
+        if (pyName && code && new RegExp(`^\\s*global\\b[^\\n]*\\b${pyName[1]}\\b`, 'm').test(code) && !madeOutside(pyName[1]))
+            return `"global ${pyName[1]}" only works for a variable made outside run: add ${pyName[1]} = 0 (or the value it should start with) above def run.`;
         if (pyName) return `Is "${pyName[1]}" spelled right? Names are case-sensitive. The helpers and actions (Scan, Move, find_path, best_item...) come from "from advolition import *" at the top of the file.`;
         if (/'NoneType' object (is not subscriptable|has no attribute)/.test(error)) return 'Something on that line is None: a helper found nothing (best_item, nearest_tile and others return None then). Check with "if x is not None:" before using it.';
         if (/object is not callable/.test(error)) return 'Something on that line is used as a function but isn\'t one: check for a missing or extra ( ), or a variable with the same name as a function.';
@@ -585,9 +695,28 @@ class _Out(io.StringIO):
     pass
 def _printed(out):
     text = out.getvalue()
-    return to_js(text.rstrip('\\\\n').split('\\\\n')[:3]) if text else None
+    if not text:
+        return None
+    lines = text.rstrip('\\\\n').split('\\\\n')
+    if len(lines) > 3:
+        lines = lines[:3] + [f'(and {len(lines) - 3} more lines)']
+    return to_js(lines)
+# What the program prints while it loads shows with its first turn.
+_load_out = None
+def _start_load():
+    global _load_out
+    _load_out = _Out()
+    # Only stdout: Pyodide builds its error messages through stderr, so
+    # capturing that too would leave a load error with no message.
+    sys.stdout = _load_out
+def _end_load():
+    sys.stdout = sys.__stdout__
 def _turn(run, data):
+    global _load_out
     out = _Out()
+    if _load_out is not None:
+        out.write(_load_out.getvalue())
+        _load_out = None
     sys.stdout = sys.stderr = out
     try:
         action = run(advolition._wrap(data))
@@ -627,11 +756,14 @@ self.onmessage = async (event) => {
             // The program runs as a module of its own, registered like an
             // imported one (dataclasses and pickle look it up there).
             const ns = py.runPython("import sys, types\\n_m = types.ModuleType('__robot__')\\nsys.modules['__robot__'] = _m\\n_m.__dict__");
+            py.globals.get('_start_load')();
             try {
                 py.runPython(message.code, { globals: ns, filename: 'robot.py' });
             } catch (e) {
                 const d = describePython(e);
                 throw new Error((d.line ? 'its program has an error on line ' + d.line + ':\\n' : 'its program has an error:\\n') + d.message);
+            } finally {
+                py.globals.get('_end_load')();
             }
             run = ns.get('run');
             if (!run || !py.runPython('callable(run)', { globals: ns }))

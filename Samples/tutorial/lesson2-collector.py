@@ -20,8 +20,8 @@
 # walk_to, because walking somewhere is needed so often.
 #
 # TRY THIS
-# - Change when it goes home: in step 5, change the 40 in
-#   carried_worth(my) >= 40. Going home more often is safer; going less
+# - Change when it goes home: change the number 40 in step 5 (the code
+#   line just under "# 5."). Going home more often is safer; going less
 #   often wastes fewer trips. Use "Test against" before and after: it plays
 #   the same maps every time, so you can see the difference.
 # - Battle it against the Gatherer sample.
@@ -37,7 +37,7 @@ def run(my):
     global turns
     turns = turns + 1
     robot = me(my)
-    x, y = here(my)
+    here_x, here_y = here(my)     # where we are now
     loot = loot_items(my)   # carried items that aren't equipped
 
     # 1. Equip the starting gear.
@@ -55,7 +55,7 @@ def run(my):
     room = len(robot['items']) < robot['stats']['maxCarry']
     if not at_home(my) and room:
         for item in items_here(my):
-            if item['stats']['worth'] > 0 and can_take(my, x, y, item):
+            if item['stats']['worth'] > 0 and can_take(my, here_x, here_y, item):
                 return Take(item)
 
     # 4. Scan every third turn.

@@ -22,8 +22,10 @@
 //   - Robots take turns of different lengths; what matters is ticks, not turns.
 //
 // TRY THIS
-// - Compare lessons 2 and 3 in the same battle. The patroller usually wins by
-//   a lot, from the late items alone.
+// - Compare lessons 2 and 3 in the same battle: with this lesson loaded,
+//   pick "2. Collector" from the Tutorial lessons menu too (it goes into the
+//   next empty slot), then press Start battle. The patroller usually wins
+//   by a lot, from the late items alone.
 // - Try patrolTarget(myData, 500) or (myData, 2000).
 //
 // NEXT: lesson 4 makes sure the robot is home when the game ends.

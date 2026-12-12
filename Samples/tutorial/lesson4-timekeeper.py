@@ -45,7 +45,7 @@ def run(my):
     global turns
     turns = turns + 1
     robot = me(my)
-    x, y = here(my)
+    here_x, here_y = here(my)     # where we are now
     loot = loot_items(my)
     room = len(robot['items']) < robot['stats']['maxCarry']
 
@@ -66,7 +66,7 @@ def run(my):
     # 4. Pick up a valuable item here, NEW: if there is time to carry it home.
     if not at_home(my) and room:
         for item in items_here(my):
-            if item['stats']['worth'] > 0 and can_take(my, x, y, item):
+            if item['stats']['worth'] > 0 and can_take(my, here_x, here_y, item):
                 if there_is_time(my, here(my), item['stats']['bulk']):
                     return Take(item)
                 break   # only the first one we may take, as in lesson 3

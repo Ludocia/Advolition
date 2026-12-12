@@ -40,8 +40,8 @@ def run(my):
         return go_to(my, home(my), 'home')
 
     best = best_item(my, memory=memory)
-    if best is not None and has_time(my, best.pos, best.item.stats.bulk):
-        return go_to(my, best.pos, best.item.name)
+    if best is not None and has_time(my, best['pos'], best['item']['stats']['bulk']):
+        return go_to(my, best['pos'], best['item']['name'])
 
     target = explore_target(my)
     if target is not None and has_time(my, target):

@@ -70,7 +70,7 @@ def run(my):
 
     # 6. Pick up a valuable item here, if there's time to carry it home.
     if not fleeing:
-        action = pick_up_here(my, memory=memory, extra_check=lambda item: has_time(my, here(my), item.stats.bulk))
+        action = pick_up_here(my, memory=memory, extra_check=lambda item: has_time(my, here(my), item['stats']['bulk']))
         if action:
             return action
 
@@ -79,7 +79,7 @@ def run(my):
         return Scan()
 
     # 8. Go home when fleeing, hurt or loaded.
-    if fleeing or robot.stats.armor < 30 or carried_worth(my) >= 60 or len(robot.items) >= robot.stats.maxCarry:
+    if fleeing or robot['stats']['armor'] < 30 or carried_worth(my) >= 60 or len(robot['items']) >= robot['stats']['maxCarry']:
         return Scan() if at_home(my) else go_to(my, home(my), 'home')
 
     # 9. Be on the hub when a prize appears.
@@ -90,8 +90,8 @@ def run(my):
 
     # 10. The best item, including unlocked items on other nests, away from danger.
     best = best_item(my, raid=True, memory=memory, avoid=lambda x, y: memory.is_dangerous(my, x, y))
-    if best is not None and has_time(my, best.pos, best.item.stats.bulk):
-        return go_to(my, best.pos, best.item.name)
+    if best is not None and has_time(my, best['pos'], best['item']['stats']['bulk']):
+        return go_to(my, best['pos'], best['item']['name'])
 
     # 11. Explore, then 12. patrol.
     edge = nearest_tile(my, lambda x, y: is_frontier(my, x, y))

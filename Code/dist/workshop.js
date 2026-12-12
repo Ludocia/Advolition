@@ -27,7 +27,7 @@ var Workshop;
 # Each turn, run(my) goes through the steps below in order and does the
 # first one that applies. Each step returns an action, or None when it
 # doesn't apply. The helpers (best_item, go_to, has_time and so on) are in
-# How to play, under "Python robots", and in the Helpers panel.
+# How to play, under "Helpers", and in the Helpers panel.
 
 from advolition import *
 
@@ -77,8 +77,8 @@ def run(my):
 
     # Step 8. Collect: the best item we know of, away from where we were shot.
     best = best_item(my, memory=memory, avoid=lambda x, y: memory.is_dangerous(my, x, y))
-    if best is not None and has_time(my, best.pos, best.item.stats.bulk):
-        return go_to(my, best.pos, best.item.name)
+    if best is not None and has_time(my, best['pos'], best['item']['stats']['bulk']):
+        return go_to(my, best['pos'], best['item']['name'])
 
     # Step 9. Explore the nearest edge of the map we've seen, then patrol.
     target = explore_target(my)
@@ -436,10 +436,12 @@ new MyRobot();
         setSlot(i, code, slots[i].source.replace(/ \(edited\)$/, '') + (edited ? ' (edited)' : ''), changed ? 'Changes applied.' : 'No changes to apply; checked the code again.', 'ok', true);
     }
     // What the lint says about one line of the code, as " (…)", or ''.
-    function lintAt(code, line) {
+    // With skipFieldNames, leaves out the wrong-case field warnings (when the
+    // error already says field names are case-sensitive).
+    function lintAt(code, line, skipFieldNames = false) {
         if (!line)
             return '';
-        const found = SandboxedBot.lint(code, itemNames()).filter(l => l.line === line).map(l => l.message);
+        const found = SandboxedBot.lint(code, itemNames()).filter(l => l.line === line && !(skipFieldNames && /field names are case-sensitive/.test(l.message))).map(l => l.message);
         return found.length ? ' ' + found.join(' ') : '';
     }
     // The message to show once a Python robot's check finds no problem.
@@ -482,7 +484,7 @@ new MyRobot();
                     if (!problem && waiting)
                         setStatus(i, waiting.message, waiting.kind);
                     if (problem)
-                        setStatus(i, `${showLine ? 'Applied' : 'Loaded'}, but in a short trial run your robot hit an error: ${problem.entry}${/[.?!]$/.test(problem.entry) ? '' : '.'}${problem.hint}${lintAt(code, at ? Number(at[1]) : 0)} ` +
+                        setStatus(i, `${showLine ? 'Applied' : 'Loaded'}, but in a short trial run your robot hit an error: ${problem.entry}${/[.?!]$/.test(problem.entry) ? '' : '.'}${problem.hint}${lintAt(code, at ? Number(at[1]) : 0, /case-sensitive/.test(problem.entry))} ` +
                             (problem.entry.startsWith('Program stopped')
                                 ? 'A robot whose turn takes that long is stopped and does nothing for the rest of the battle. Look for a loop that never ends.'
                                 : 'It can still battle, but it does nothing on every turn the error happens. The robot\'s log in the arena shows it too.'), 'error');
@@ -499,7 +501,8 @@ new MyRobot();
                 broken[i] = true;
                 const text = e instanceof Error ? e.message : String(e);
                 const line = text.match(/on line (\d+)/);
-                setStatus(i, `This robot can't battle because ${text}${lintAt(code, line ? Number(line[1]) : 0)}`, 'error');
+                const hint = SandboxedBot.loadHint(text);
+                setStatus(i, `This robot can't battle because ${text}${/[.?!:]$/.test(text) ? '' : '.'}${hint ? ' ' + hint : ''}${lintAt(code, line ? Number(line[1]) : 0)}`, 'error');
                 // A Python program's errors are found when it loads, with their line.
                 const at = text.match(/on line (\d+)/);
                 if (at && showLine && !views[i].review.hidden)
@@ -555,7 +558,7 @@ new Wanderer();`;
                 await game.run(false);
                 const error = (game.fullLogs[0] || []).find(line => /^Program (error|stopped)|failed: (not a valid action|unknown command)/.test(line.entry));
                 if (error) {
-                    const hint = SandboxedBot.runtimeHint(error.entry);
+                    const hint = SandboxedBot.runtimeHint(error.entry, code);
                     return { entry: error.entry, hint: hint ? ' ' + hint : '' };
                 }
             }
@@ -849,9 +852,12 @@ new Wanderer();`;
         }
     }
     Workshop.loadSamples = loadSamples;
+    // Python robots take about 125 MB each while they battle, so at most this
+    // many are in the workshop at once from Add sample robots; the other
+    // samples come in their JavaScript versions, which play exactly the same.
+    const MAX_PYTHON_SAMPLES = 2;
     async function addSamples() {
-        // The Python samples (each plays exactly like its JavaScript version in Samples/*.js).
-        const samples = ['Samples/gatherer.py', 'Samples/sentinel.py', 'Samples/prospector.py', 'Samples/pirate.py', 'Samples/bounty-hunter.py', 'Samples/bulwark.py', 'Samples/sprinter.py'];
+        const samples = ['gatherer', 'sentinel', 'prospector', 'pirate', 'bounty-hunter', 'bulwark', 'sprinter'];
         const empty = slots.map((s, i) => s.code ? -1 : i).filter(i => i >= 0);
         const message = document.getElementById('workshop-message');
         if (empty.length === 0) {
@@ -859,16 +865,22 @@ new Wanderer();`;
                 message.textContent = 'All four slots are full. Clear one to add a sample robot.';
             return;
         }
-        let loaded = 0;
-        for (const path of samples) {
+        let python = slots.filter(s => s.code && SandboxedBot.isPython(s.code)).length;
+        let loaded = 0, inJavaScript = 0;
+        for (const name of samples) {
             if (loaded >= empty.length)
                 break;
+            const ext = python < MAX_PYTHON_SAMPLES ? 'py' : 'js';
             try {
-                const response = await fetch(path);
+                const response = await fetch(`Samples/${name}.${ext}`);
                 if (!response.ok)
                     throw new Error(response.statusText);
                 const i = empty[loaded++];
-                setSlot(i, await response.text(), `Sample: ${path.split('/').pop()}`, 'Sample robot loaded.');
+                if (ext === 'py')
+                    python++;
+                else
+                    inJavaScript++;
+                setSlot(i, await response.text(), `Sample: ${name}.${ext}`, ext === 'py' ? 'Sample robot loaded.' : 'Sample robot loaded (its JavaScript version, which plays exactly like the Python one).');
             }
             catch (e) {
                 if (message)
@@ -877,7 +889,9 @@ new Wanderer();`;
             }
         }
         if (message)
-            message.textContent = '';
+            message.textContent = inJavaScript > 0
+                ? `${inJavaScript === 1 ? 'One sample was' : inJavaScript + ' samples were'} added in JavaScript: each Python robot uses about 125 MB while it battles, so at most ${MAX_PYTHON_SAMPLES} Python samples are added at once, which school laptops handle easily. The JavaScript versions play exactly like the Python ones; their Python code is on the home page.`
+                : '';
     }
     // ------------------------------------------------------------------------
     // Saving cards.

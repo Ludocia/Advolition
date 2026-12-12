@@ -10,7 +10,9 @@ Students using **Test against** will see different numbers: it plays 10 games (o
 
 ## Lesson 0: First steps
 
-Mean score 12 ± 2 (it is usually destroyed in four-robot games, losing its gear). Against Gatherer alone, which doesn't fight, it scores about 46. It finishes on its nest in 94% of games and sees about 60% of the map.
+Mean score 12 ± 2 (it is usually destroyed in four-robot games, losing its gear).
+
+**Expect this on day 1:** lesson 0's first Test against shows "Stuck in one spot" for over 1,000 ticks and the tip that it spends a long time in one spot. That's normal: it scans for several turns at each corner, and stands scanning once it is home. Nothing is broken; tell students before they test. Against Gatherer alone, which doesn't fight, it scores about 46. It finishes on its nest in 94% of games and sees about 60% of the map.
 
 | Change | What students should see | Measured (32 games) |
 |---|---|---|
@@ -26,14 +28,15 @@ Discussion: why does `1500 → 300` only *sometimes* fail? (It depends how far a
 
 ## Lesson 1: Explorer
 
-Mean score about 3–5. It never brings anything home; it only scores its own worth when it ends the game on its nest, which happens when it was destroyed and restarted there. In one-on-one Test against it usually scores 0, and the tip says so.
+Mean score 11 ± 1. It never brings anything home; it only scores its own worth by ending the game on its nest, which step 3 (go home near the end, as in lesson 0) makes sure of: it is home at the end in all 32 games. In one-on-one Test against it scores about the same as lesson 0, and the tips point to lesson 2.
 
-| Change | What students should see |
-|---|---|
-| Battle it alone | It uncovers the whole map, then stands scanning. |
-| `turns % 3 == 1` in step 2 → `% 2` or `% 6` | The panel's small map fills in faster or slower. It still explores the whole map either way, so "Map seen" ends up the same (about 67% in our runs: the rest is wall). Measured scores: 3 ± 1 with `% 2` and 5 ± 1 with `% 6`, versus 5 ± 1 unchanged: no real difference. |
+| Change | What students should see | Measured (32 games) |
+|---|---|---|
+| Battle it alone | It uncovers the whole map, then stands scanning until it's time to go home. "Stuck in one spot" is expected: it has nothing left to explore. | |
+| `turns % 3 == 1` in step 2 → `% 6` | The panel's small map fills in more slowly. It still explores the whole map, so "Map seen" ends up the same (about 67%: the rest is wall). | 18 ± 3 against 11 ± 1: slightly better (less time scanning means less time standing where others can shoot it), but small. |
+| Delete step 3 (the go-home lines) | "Away from home at the end" goes up (home 100% → 53%), and the score drops. | 5 ± 1 against 11 ± 1: clearly worse. |
 
-Discussion: what does the robot need to do to score? (Lesson 2.)
+Discussion: what does the robot need to do to score properly? (Lesson 2.) Why does deleting step 3 still leave it home in about half the games? (It was destroyed and restarted on its nest.)
 
 ## Lesson 2: Collector
 

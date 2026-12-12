@@ -29,8 +29,8 @@ def run(my):
         return go_to(my, home(my), 'home')
 
     best = best_item(my, memory=memory)
-    if best is not None and has_time(my, best.pos, best.item.stats.bulk):
-        return go_to(my, best.pos, best.item.name)
+    if best is not None and has_time(my, best['pos'], best['item']['stats']['bulk']):
+        return go_to(my, best['pos'], best['item']['name'])
 
     target = explore_target(my)
     if target is not None and has_time(my, target):
@@ -80,7 +80,7 @@ Every JavaScript helper has a Python version with a snake_case name and the same
 | Items | `find_items(my, min_worth=, raid=, max_steps=, avoid=, memory=, min_worth_per_bulk=)`, `best_item(…)`, `can_take(my, x, y, item)`, `loot_items(my)`, `carried_worth(my)`, `nest_owner(my, x, y)`, `expiring_items(my, within_ticks=250, min_worth=10)`, `nest_unlock_in(my, min_worth=10)` | `findItems`, … |
 | Fighting | `other_robots(my, max_age=INFINITY)`, `is_on_own_nest(robot)`, `can_hit(my, target)`, `hit_damage(my, attacker, defender)`, `duel(my, other)` (`.i_win`, `.my_ticks`, `.their_ticks`, `.my_hits`, `.their_hits`), `nearest_robot(my, max_age=30)` | `otherRobots`, `duel` (`iWin`, …), … |
 | Timing | `ticks_until_new_items(my)`, `ticks_until_hub_prize(my)`, `hub_center(my)` | `ticksUntilNewItems`, … |
-| Memory | `memory = Memory()`; `memory.update(my)`, `.was_just_hit(my, ticks=30)`, `.recent_shots`, `.is_dangerous(my, x, y, radius=4, for_ticks=1500)`, `.take_failed_at`, `.was_raided`, `.recent_raids` | `new Memory()`, `wasJustHit`, … |
+| Memory | `memory = Memory()`; `memory.update(my)`, `.was_just_hit(my, ticks=30)`, `.recent_shots(my, for_ticks=1500)`, `.is_dangerous(my, x, y, radius=4, for_ticks=1500)`, `.take_failed_at(my, x, y, for_ticks=300)`, `.was_raided(my, for_ticks=1500)`, `.recent_raids(my, for_ticks=1500)` | `new Memory()`, `wasJustHit`, … |
 
 ### One-line steps (Python only)
 
@@ -109,10 +109,10 @@ Measured on a 4-core cloud machine, in Chromium:
 
 | | JavaScript | Python |
 |---|---|---|
-| One decision, lesson 6 (including handing the data over) | about 1 ms | about 2.1 ms |
+| One decision, lesson 6 (including handing the data over) | about 1 ms | about 2.3 ms (about 3 ms for the larger samples) |
 | One battle, 4 robots, one of them in Python | about 2.0 s | about 2.5 s, plus about 1.4 s to start Python |
 | Download | | about 5.7 MB compressed, once, then cached |
-| Memory, 4 Python robots | | about +300 MB |
+| Memory | | about 125 MB per Python robot; about 500 MB for four in one battle |
 
 Code students write themselves runs about 20 times slower in Python than in JavaScript (a route search written in Python took 3.3 ms instead of 0.15 ms), so heavy loops can reach the game's limit of 1 second per decision sooner.
 

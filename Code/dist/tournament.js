@@ -59,10 +59,16 @@ var Tournament;
         }
         entries.push({ name: uniqueName(Cards.describe(code).name), file, code, problem });
     }
+    let checking = 0; // files still being read and checked: Start waits for them
     async function addFiles(files) {
-        setStatus(`Reading ${files.length} ${files.length === 1 ? 'file' : 'files'}…`);
+        const list = Array.from(files);
+        checking++;
+        updateButtons();
+        setStatus(`Reading ${list.length} ${list.length === 1 ? 'file' : 'files'}…`);
         const unread = [];
-        for (const file of Array.from(files)) {
+        for (const [k, file] of list.entries()) {
+            if (list.length > 1)
+                setStatus(`Checking file ${k + 1} of ${list.length}: ${file.name}… (Start waits until every file is checked.)`);
             try {
                 if (file.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name)) {
                     const result = await Cards.read(await createImageBitmap(file));
@@ -82,11 +88,24 @@ var Tournament;
             catch (e) {
                 unread.push(`${file.name} (couldn't be read)`);
             }
+            showEntries(); // each robot appears as soon as it's checked
         }
+        checking--;
         setStatus(unread.length ? `Couldn't load: ${unread.join('; ')}.` : `${entries.length} ${entries.length === 1 ? 'robot' : 'robots'} loaded.`, unread.length ? 'error' : '');
         showEntries();
     }
     async function addSamples() {
+        checking++;
+        updateButtons();
+        try {
+            await addSampleFiles();
+        }
+        finally {
+            checking--;
+            showEntries();
+        }
+    }
+    async function addSampleFiles() {
         for (const file of ['gatherer.js', 'sentinel.js', 'prospector.js', 'pirate.js', 'bounty-hunter.js', 'bulwark.js', 'sprinter.js']) {
             try {
                 const response = await fetch(`Samples/${file}`);
@@ -125,16 +144,16 @@ var Tournament;
     function updateButtons() {
         const ready = entries.filter(e => !e.problem).length;
         const start = el('tournament-start');
-        start.disabled = running > 0 || ready < 2;
-        start.textContent = ready >= 2 ? `Start tournament with ${ready} robots` : 'Start tournament';
+        start.disabled = running > 0 || ready < 2 || checking > 0;
+        start.textContent = checking > 0 ? 'Checking robots…' : ready >= 2 ? `Start tournament with ${ready} robots` : 'Start tournament';
         el('tournament-stop').disabled = running === 0;
         el('tournament-clear').disabled = running > 0 || !entries.length;
         const size = Number(el('tournament-size').value), games = Number(el('tournament-games').value);
         const total = Math.ceil(ready / size) * games;
         // About 3 s a battle; a battle with a Python robot in it takes about
-        // 10 s (Python runs slower, and starts up for each battle).
+        // 12 s (Python runs slower, and starts up for each battle).
         const python = entries.filter(e => !e.problem && SandboxedBot.isPython(e.code)).length / Math.max(1, ready);
-        const seconds = total * (3 + 7 * (1 - Math.pow(1 - python, Math.min(size, ready))));
+        const seconds = total * (3 + 9 * (1 - Math.pow(1 - python, Math.min(size, ready))));
         const minutes = Math.max(1, Math.round(seconds / 60));
         el('tournament-plan').textContent = ready >= 2 ? `${total} battles in all, about ${minutes} ${minutes > 1 ? 'minutes' : 'minute'}` +
             ` (more on a slow computer${python > 0 ? '; Python robots make battles slower' : ''}, and robots with errors on every turn slow their battles down too).` : '';

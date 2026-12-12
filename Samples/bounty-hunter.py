@@ -23,6 +23,13 @@
 import math
 from advolition import *
 
+# Shared with the helpers at the bottom of this file (look, closest,
+# head_to and the rest), which run uses.
+skip = set()          # (x, y) of tiles we gave up on
+danger = None         # where we were recently shot from, and until when
+last_hit_time = None
+view = {}             # this turn's map as plain Python lists (see look)
+
 turns = 0
 gun_rank = {'Railgun': 3, 'Blaster': 2, 'Ion Gun': 1}
 
@@ -114,12 +121,12 @@ def run(my):
             if protected_until is not None and my['gameTime'] > protected_until:
                 continue
             carrying = sum(i['stats']['worth'] for i in other['items'])
-            distance = straight_distance(start, (x, y))
+            how_far = straight_distance(start, (x, y))
             # Destroying a robot on its own nest pays no bounty, so leave
             # alone any that is on its nest or right next to it.
             near_its_nest = max(abs(other['nest']['x'] - x), abs(other['nest']['y'] - y)) <= 2
-            if carrying > 0 and not near_its_nest and distance < prey_distance:
-                prey, prey_distance = Pos(x, y), distance
+            if carrying > 0 and not near_its_nest and how_far < prey_distance:
+                prey, prey_distance = Pos(x, y), how_far
     if prey is not None and prey_distance <= 4:
         return Attack(prey)
     if prey is not None:
@@ -143,11 +150,6 @@ def run(my):
 
 # ----- Helpers (the same in every sample robot) -----
 
-skip = set()          # (x, y) of tiles we gave up on
-danger = None         # where we were recently shot from, and until when
-last_hit_time = None
-view = {}             # this turn's map as plain Python lists (see look)
-
 
 def look(my):
     """Copy this turn's map into plain Python lists, which are much quicker
@@ -163,6 +165,8 @@ def look(my):
 
 
 def straight_distance(a, b):
+    # The library's distance(a, b) gives the same number; this one is written
+    # out so it rounds exactly like the JavaScript version of this robot.
     ax, ay = a
     bx, by = b
     return math.sqrt((ax - bx) ** 2 + (ay - by) ** 2)
@@ -181,9 +185,9 @@ def closest(my, start, test):
         for y in range(view['height']):
             if (x, y) in skip or risky(my, x, y) or not test(x, y):
                 continue
-            distance = straight_distance(start, (x, y))
-            if distance < best_distance:
-                best, best_distance = Pos(x, y), distance
+            how_far = straight_distance(start, (x, y))
+            if how_far < best_distance:
+                best, best_distance = Pos(x, y), how_far
     return best
 
 

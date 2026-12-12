@@ -198,9 +198,9 @@ def closest(start, test):
         for y in range(view['height']):
             if (x, y) in unreachable or not test(x, y):
                 continue
-            distance = math.sqrt((start.x - x) ** 2 + (start.y - y) ** 2)
-            if distance < best_distance:
-                best, best_distance = Pos(x, y), distance
+            how_far = math.sqrt((start.x - x) ** 2 + (start.y - y) ** 2)
+            if how_far < best_distance:
+                best, best_distance = Pos(x, y), how_far
     return best
 
 

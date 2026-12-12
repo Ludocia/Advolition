@@ -89,7 +89,7 @@ class _Obj:
             raise KeyError(str(e)) from None
 
     def __contains__(self, key):
-        return hasattr(self._js, str(key))
+        return str(key) in self._keys()
 
     def get(self, key, default=None):
         try:
@@ -97,11 +97,17 @@ class _Obj:
         except KeyError:
             return default
 
-    # No keys() or items() methods: the game data has fields with those names
-    # (a robot's items), and my.robots[0].items must be the field. Use
-    # to_py(obj) for a plain dict.
+    # No items() method: a robot has a field with that name, and
+    # robot.items must be the field. Use to_py(obj) for a plain dict.
     def _keys(self):
         return list(js.Object.keys(self._js))
+
+    def keys(self):
+        """The field names, so dict(obj) and `for key in obj.keys()` work."""
+        return self._keys()
+
+    def values(self):
+        return [self[k] for k in self._keys()]
 
     def __iter__(self):
         keys = self._keys()
@@ -233,14 +239,29 @@ def _wrap(value):
     return value
 
 
+def _plain(obj, convert, cache):
+    # Objects that aren't plain JavaScript objects (positions from the
+    # helpers) become dicts too.
+    result = {}
+    cache(obj, result)
+    for key in js.Object.keys(obj):
+        result[key] = convert(getattr(obj, key))
+    return result
+
+
 def to_py(value):
-    """A plain Python copy of game data: dicts, lists, numbers and text. Quicker
-    than reading the game data one value at a time when you go through a lot
-    of it, such as grid = to_py(my['tileMap'])."""
+    """A plain Python copy of game data or of what a helper returns: dicts,
+    lists, numbers and text (positions become {'x': .., 'y': ..} dicts).
+    Quicker than reading the game data one value at a time when you go
+    through a lot of it, such as grid = to_py(my['tileMap'])."""
     if isinstance(value, (_Obj, _List)):
-        return value._js.to_py()
+        value = value._js
+    if isinstance(value, Pos):
+        return {'x': value.x, 'y': value.y}
+    if isinstance(value, list):
+        return [to_py(v) for v in value]
     if isinstance(value, JsProxy):
-        return value.to_py()
+        return value.to_py(default_converter=_plain)
     return value
 
 
@@ -312,8 +333,21 @@ class Pos:
         x, y = _xy(other)
         return Pos(self.x - x, self.y - y)
 
+    def __rsub__(self, other):
+        x, y = _xy(other)
+        return Pos(x - self.x, y - self.y)
+
     def __lt__(self, other):
         return _xy(self) < _xy(other)
+
+    def __le__(self, other):
+        return _xy(self) <= _xy(other)
+
+    def __gt__(self, other):
+        return _xy(self) > _xy(other)
+
+    def __ge__(self, other):
+        return _xy(self) >= _xy(other)
 
     def neighbors(self):
         """The 8 tiles around this one (some may be walls or off the map)."""
@@ -494,6 +528,8 @@ def _call(pyname, fn, *args):
         message = message.replace(jsname + ':', pyname + ':', 1)
         for camel, snake in _OPTION_NAMES.items():
             message = message.replace(camel, snake)
+        message = (message.replace('got undefined', 'got None').replace('got null', 'got None')
+                   .replace('position {x, y}', 'position such as Pos(3, 4) or (3, 4)'))
         raise ValueError(message) from None
     finally:
         for p in proxies:

@@ -17,13 +17,17 @@
 # or more, so the robot keeps checking where new items may be.
 #
 # Two smaller lessons:
-#   - find_path can route around other robots (its 4th argument,
-#     avoid_robots, is True), so a robot parked on its nest doesn't block us.
+#   - find_path can route around other robots (avoid_robots=True), so a
+#     robot parked on its nest doesn't block us. walk_to, at the bottom,
+#     does this; you don't need to follow every line of it (lesson 4 swaps
+#     it for the library's go_to, which does the same).
 #   - Robots take turns of different lengths; what matters is ticks, not turns.
 #
 # TRY THIS
-# - Compare lessons 2 and 3 in the same battle. The patroller usually wins by
-#   a lot, from the late items alone.
+# - Compare lessons 2 and 3 in the same battle: with this lesson loaded,
+#   pick "2. Collector" from the Tutorial lessons menu too (it goes into the
+#   next empty slot), then press Start battle. The patroller usually wins
+#   by a lot, from the late items alone.
 # - Try patrol_target(my, 500) or patrol_target(my, 2000).
 #
 # NEXT: lesson 4 makes sure the robot is home when the game ends.
@@ -38,7 +42,7 @@ def run(my):
     global turns
     turns = turns + 1
     robot = me(my)
-    x, y = here(my)
+    here_x, here_y = here(my)     # where we are now
     loot = loot_items(my)
     room = len(robot['items']) < robot['stats']['maxCarry']
 
@@ -55,7 +59,7 @@ def run(my):
     # 3. Pick up a valuable item here.
     if not at_home(my) and room:
         for item in items_here(my):
-            if item['stats']['worth'] > 0 and can_take(my, x, y, item):
+            if item['stats']['worth'] > 0 and can_take(my, here_x, here_y, item):
                 return Take(item)
 
     # 4. Scan every few turns.
@@ -91,20 +95,22 @@ def run(my):
 # (The library's go_to(my, target, note) does exactly this; from lesson 4
 # on, we use it.)
 def walk_to(my, target, note):
+    """One step toward target, around other robots when that isn't much
+    longer, or when we just bumped into one."""
     global bumped_at
     show(target, note)
     last = me(my).get('lastAction')
     if last is not None and last['command'] == 'move' and last['status'] == 'failed':
         bumped_at = my['gameTime']
     just_bumped = bumped_at is not None and bumped_at - my['gameTime'] < 100
-    around = find_path(my, target, False, True)   # around other robots
+    around = find_path(my, target, avoid_robots=True)   # around other robots
     direct = find_path(my, target)
     if len(around) > 0 and (len(direct) == 0 or just_bumped or len(around) <= len(direct) + 6):
         route = around
     else:
         route = direct
     if len(route) == 0:
-        route = find_path(my, target, True)        # through tiles we haven't seen
+        route = find_path(my, target, allow_unknown=True)   # through tiles we haven't seen
     if len(route) > 0:
         return Move(route[0])
     return Scan()
