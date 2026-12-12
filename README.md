@@ -3,9 +3,9 @@
 Advolition is a game about robots that explore a dungeon, collect treasure and bring it home, each run by a short program. You don't need to code to watch. To make a robot of your own, you only need to change a number at first.
 
 1. **Watch a battle.** On the home page, press **Watch a battle**: four sample robots explore the dungeon. Each is a numbered dot in its own colour; its nest (home) is the square outline of the same colour. The scoreboard says who's winning, and the feed lists every kill and raid. With **Show plans** ticked, a dotted line shows where each robot is heading.
-2. **Load a lesson.** In **the workshop**, pick **Tutorial lessons → 0. First steps** (plain JavaScript, no classes). Its code opens below the slot, with notes at the top explaining what it does and a **TRY THIS** list.
+2. **Load a lesson.** In **the workshop**, pick **Tutorial lessons → 0. First steps** (plain Python). Its code opens below the slot, with notes at the top explaining what it does and a **TRY THIS** list. The first battle with a Python robot takes a few seconds while Python starts. (The same lessons in JavaScript are further down the menu.)
 3. **Change one thing.** Do a TRY THIS: change a number in the code, press **Apply changes**, then pick an opponent from **Test against…** on the slot. Test against plays 10 battles on the same maps every time, so you can see whether your change helped. Do it before and after your change: the second time, it compares the two results for you and says in how many of the 10 battles it did better, and whether the change clearly helped. Ten battles can only show a big difference; **Test on 50 maps** settles a small one.
-4. **Make it yours.** Work through the lessons (each adds one idea), or press **New robot** for a complete robot to change. Rename it (change the `// @name` line), then **Save as card** to keep and share it.
+4. **Make it yours.** Work through the lessons (each adds one idea), or press **New robot** for a complete robot to change. Rename it (change the `# @name` line), then **Save as card** to keep and share it.
 
 If something goes wrong, the message above the code says which line, and the robot's log under the arena says what it tried and why it failed.
 
@@ -14,7 +14,7 @@ If something goes wrong, the message above the code says which line, and the rob
 ## Overview
 Advolition is a roguelike game in which 1-4 players program robots that compete to explore a randomly generated dungeon, collect items, and bring their wealth home.
 
-Robots are programmed by writing a JavaScript class. The game engine runs that class to decide how each robot responds to its surroundings.
+Robots are programmed in Python. (They can also be written in JavaScript, and Python and JavaScript robots can battle each other: see "JavaScript robots".) The game runs each robot's program to decide how it responds to its surroundings.
 
 Every robot starts out the same. What sets them apart are their programs and the items they find and equip in the dungeon.
 
@@ -32,33 +32,35 @@ You can play the most recent version of the game at https://darozak.github.io/Ad
 - **Raid:** taking unlocked items from another robot's nest.
 - **Bounty:** the share of a destroyed robot's loot that its attacker earns.
 - **Hub:** the room in the middle of the dungeon, where prizes appear late in the game.
-- **Helper:** a ready-made function your program can call, such as `findPath` (see "Helpers").
+- **Helper:** a ready-made function your program can call, such as `find_path` (see "Helpers").
+- **my** (in JavaScript, **myData**): everything your robot knows, passed to `run` every turn: its map, the items it has seen, the other robots it has seen, and the time left.
+- **±** (in Test against and the class tournament): how uncertain an average score is. Two averages closer than their ± are about the same.
 
 ## Playing a game
 The game has three screens: the home page, **the workshop** and **the arena**. **How to play** in the menu shows this guide on the site. **Watch a battle** on the home page starts a battle between four sample robots straight away.
 
 **The workshop** is where you get your robots ready. It has four slots, one per robot. In each slot you can:
-- **Load card or script:** load a robot from a card image (PNG or JPEG) or from a `.js` file. You can also drag a file onto the slot.
-- **New robot:** start a robot from a template. It already plays a sound game, in numbered steps (gear up, fight or run, bank, collect, explore, patrol), so you can improve it one step at a time.
-- **Review code:** read and edit the robot's code. When you load a card, its code opens for review automatically, so you can see what you're about to run. Press **Apply changes** (above the code) to use your edits. **Wide editor** gives the code the whole width of the page, and **Larger text** makes the code bigger (for every slot, remembered in this browser). While you have edits you haven't applied, the slot says so and the button glows; they're also applied when you start a battle, test the robot, or save it as a card or script. Apply also points out, in amber, mistakes it can see in the code before it runs: an action with the wrong capitals (`new drop(...)`) or without `new`, a property with the wrong capitals (`me.stats.maxcarry`), an item name that isn't an item (`'Scaner'`), and a program with no `run` method. Then it plays a short trial run (1,000 ticks against a simple wandering robot) and says so if its code hits an error while running (such as a misspelled name), with the line. Applying an empty editor does nothing (use **Clear** to remove a robot).
+- **Load card or script:** load a robot from a card image (PNG or JPEG) or from a `.py` (or `.js`) file. You can also drag a file onto the slot.
+- **New robot:** start a Python robot from a template. It already plays a sound game, in numbered steps (gear up, fight or run, bank, collect, explore, patrol), so you can improve it one step at a time. **New JavaScript robot** starts the same robot in JavaScript.
+- **Review code:** read and edit the robot's code. When you load a card, its code opens for review automatically, so you can see what you're about to run. Press **Apply changes** (above the code) to use your edits. **Wide editor** gives the code the whole width of the page, and **Larger text** makes the code bigger (for every slot, remembered in this browser). While you have edits you haven't applied, the slot says so and the button glows; they're also applied when you start a battle, test the robot, or save it as a card or script. Apply also points out, in amber, mistakes it can see in the code before it runs: an action or step that isn't returned (`go_to(my, home(my))` on a line of its own, or `action` alone), `new` in front of an action (Python has no `new`), a field name with the wrong capitals (`me(my)['stats']['maxcarry']`), and an item name that isn't an item (`'Scaner'`). Then it plays a short trial run (1,000 ticks against a simple wandering robot) and says so if its code hits an error while running (such as a misspelled name) or has no `run` function, with the line. The first check of a Python robot takes a few seconds, while Python starts. Applying an empty editor does nothing (use **Clear** to remove a robot).
 - **Save as card:** save the robot as a card image to share (see "Robot cards" below).
-- **Save script:** save the robot's code as a `.js` file.
-- **Test against:** pick a sample robot to play 10 one-on-one battles against it, or **Gatherer, Prospector and Bounty Hunter** for 10 battles with four robots (on the same maps every time, so you can compare versions of your robot). A robot that does well one-on-one doesn't always do well among four, so try both. The arena then shows the wins and average scores, and where your robot's points went: worth it dropped when destroyed, worth raided from its nest, games it ended away from home (losing its loot and its own worth), time it spent waiting at home (not counting the last 1,000 ticks), time it spent stuck in one spot away from home, its most common failed actions, how much of the map it saw, and program errors per game (a program stopped for taking too long counts too) with the first error message. A tip at the end points to the biggest problem and where to learn how to fix it; an action that fails hundreds of times a game (such as scanning without a Scanner) comes first. The same code always gets the same result. Tests are matched by the robot's name, so keep it the same while you compare versions. When you've tested the same robot against the same opponent before, it compares the result with your last test battle by battle (each battle is on the same map both times): how many battles went better and how many worse, and whether the change clearly helped or is too mixed to be sure. A "clear difference" needs both the average to change by more than twice its uncertainty and most of the battles to change the same way, so a few lucky maps can't decide it. A change that makes many more actions fail is never called a help. Your last few versions are listed side by side on the same maps, and if you test code you've tested before, it says so. A robot that never comes home (such as tutorial lesson 1) scores nothing whatever you change, so then the tip says so instead of comparing scores. **Test on 50 maps** then plays 40 more battles for a surer answer, and replays your previous version on the same extra maps so the comparison stays fair. The battles use the robots' card colours. Stopping the battle, restarting it or leaving the arena ends the test, and the heading says how many battles it got through.
+- **Save script:** save the robot's code as a `.py` file (`.js` for a JavaScript robot).
+- **Test against:** pick a sample robot to play 10 one-on-one battles against it, or **Gatherer, Prospector and Bounty Hunter** for 10 battles with four robots (on the same maps every time, so you can compare versions of your robot). A robot that does well one-on-one doesn't always do well among four, so try both. (The opponents are the JavaScript versions of the sample robots, which play exactly like the Python ones but don't wait for Python to start.) The arena then shows the wins and average scores, and where your robot's points went: worth it dropped when destroyed, worth raided from its nest, games it ended away from home (losing its loot and its own worth), time it spent waiting at home (not counting the last 1,000 ticks), time it spent stuck in one spot away from home, its most common failed actions, how much of the map it saw, and program errors per game (a program stopped for taking too long counts too) with the first error message. A tip at the end points to the biggest problem and where to learn how to fix it; an action that fails hundreds of times a game (such as scanning without a Scanner) comes first. The same code always gets the same result. Tests are matched by the robot's name, so keep it the same while you compare versions. When you've tested the same robot against the same opponent before, it compares the result with your last test battle by battle (each battle is on the same map both times): how many battles went better and how many worse, and whether the change clearly helped or is too mixed to be sure. A "clear difference" needs both the average to change by more than twice its uncertainty and most of the battles to change the same way, so a few lucky maps can't decide it. A change that makes many more actions fail is never called a help. Your last few versions are listed side by side on the same maps, and if you test code you've tested before, it says so. A robot that never comes home (such as tutorial lesson 1) scores nothing whatever you change, so then the tip says so instead of comparing scores. **Test on 50 maps** then plays 40 more battles for a surer answer, and replays your previous version on the same extra maps so the comparison stays fair. The battles use the robots' card colours. Stopping the battle, restarting it or leaving the arena ends the test, and the heading says how many battles it got through.
 - **Clear:** empty the slot.
 
-**Tutorial lessons** loads one of seven tutorial robots into an empty slot, with its code open (see "Tutorial" below).
+**Tutorial lessons** loads one of the seven tutorial robots, or **Starter** (a short robot built from one-line steps), into an empty slot, with its code open (see "Tutorial" below). Under **The same lessons in JavaScript**, the menu also has the lessons in JavaScript.
 
-**Helpers** opens a searchable list of the built-in functions your robot can use (see "Helpers" below), the actions and the main `myData` fields, each with an example you can copy into your code.
+**Helpers** opens a searchable list of the built-in functions your robot can use (see "Helpers" below), the actions and the main `my` fields, each with an example you can copy into your code. It shows Python; the **JavaScript** button at its top switches the names and examples to JavaScript. It opens in the language of the robot you're editing.
 
 **Class tournament** opens a page for ranking many robots at once, such as a whole class's (see "Class tournament" below).
 
-**Add sample robots** fills empty slots with sample robots, in the order of the sample list below (this works on the live site). All the sample robots are also on the home page, as cards to download. The workshop remembers your robots in this browser, so they're still there next time.
+**Add sample robots** fills empty slots with the Python sample robots, in the order of the sample list below (this works on the live site). All the sample robots are also on the home page, as cards to download. The workshop remembers your robots in this browser, so they're still there next time.
 
 When you're ready, press **Start battle**. **The arena** then runs the battle with every loaded robot:
 - **Restart battle** starts a new battle with the same robots, and **Stop** ends it.
 - **Pause** and **Speed** (1x to 20x, or Max: as fast as your computer can go) control playback. **Skip to next event** plays on quickly to the next kill, raid, big bank or hub prize, even while paused.
 - **Colours.** Each robot keeps its card's colour in the arena (from `@colour`, or else from its class name and designer). If two robots' colours are too close to tell apart, the later one gets the colour that stands out most from the others; the workshop slots show the same colours as the arena.
-- **Show plans** (ticked at first) draws what robots are thinking: the route each robot plans to take, as a dotted line in its colour ending in a ring, with a note above the robot. A robot's program chooses what to show with `this.show(target, note)` (see "Showing your robot's plan"). For a few hundred ticks after a robot uses `Say`, what it said appears above it too.
+- **Show plans** (ticked at first) draws what robots are thinking: the route each robot plans to take, as a dotted line in its colour ending in a ring, with a note above the robot. A robot's program chooses what to show with `show(target, note)` (see "Showing your robot's plan"). For a few hundred ticks after a robot uses `Say`, what it said appears above it too.
 - **Download logs** saves every robot's full log from the current or last battle as a text file.
 - **Bench these robots: Run** plays 10, 25 or 50 full battles between the robots in the current battle without animating them, then shows each robot's wins, average score (± its uncertainty), score range, kills, deaths and program errors. One battle is mostly luck (the map and where the nests are), so use this to tell whether a change really made your robot better. **Same maps** (ticked at first) uses the same set of maps every time, so you can compare two versions of a robot fairly; untick it for new maps each run. The arena then shows the last battle's final screen.
 - **Back to the workshop** ends the battle and returns to the workshop.
@@ -72,19 +74,21 @@ In the arena, the top of the screen is the spectator view:
 
 Below that, each robot has its own panel. At the top it says what the robot is doing (its plan note if it shows one, otherwise its latest action in words, or a red ⚠ with the error while its program is failing, over two lines if it needs them; the scoreboard then says "Program failing") and where it is (at home, out and how far from home, or on its way back), then its score, what it has banked, the worth of its loot, its load and speed (ticks per step), and its armor, weapons and shields. Under that are its event log (where moves show their coordinates), a map of what it has scanned (the robot only knows what's on this map), its inventory, and any items on the ground beneath it.
 
-Seven sample robots are included, as scripts and as cards, each with a different style of play:
-- **Gatherer** ([script](Samples/gatherer.js), [card](Samples/cards/Gatherer-v1.3.png)) explores, collects items, banks them on its nest, fights back when shot, and heads home before time runs out. It also takes unlocked items from other robots' nests (raids), and patrols for new items once it has explored everything. It's commented step by step, so it's a good starting point for your own robot.
-- **Sentinel** ([script](Samples/sentinel.js), [card](Samples/cards/Sentinel-v1.5.png)) stays home, scans, and shoots any robot its latest scan found, scanning again after a miss. When shot by a robot it can't see, it fires back the way the shot came.
-- **Prospector** ([script](Samples/prospector.js), [card](Samples/cards/Prospector-v1.2.png)) is a treasure hunter: it picks loot by worth against distance and weight, and hurries heavy prizes straight home. Once it has explored everything, it patrols for new items.
-- **Pirate** ([script](Samples/pirate.js), [card](Samples/cards/Pirate-v1.3.png)) raids other robots' nests while their owners are away, and leaves locked nests alone.
-- **Bounty Hunter** ([script](Samples/bounty-hunter.js), [card](Samples/cards/BountyHunter-v1.5.png)) arms up with the best guns it finds and hunts robots carrying loot for their bounties (but not ones on or next to their own nest, where destroying them pays nothing), going home to repair when hurt unless it's winning the fight. When shot from out of sight, it closes in the way the shot came from.
-- **Bulwark** ([script](Samples/bulwark.js), [card](Samples/cards/Bulwark-v1.2.png)) stacks Armor and shields, collects close to home, and guards its nest from intruders.
-- **Sprinter** ([script](Samples/sprinter.js), [card](Samples/cards/Sprinter-v1.2.png)) banks its Blaster and Armor to move almost twice as fast, grabs light treasure, and runs from other robots. It can't fight, so it dies more often.
+Seven sample robots are included, as Python scripts and as cards, each with a different style of play:
+- **Gatherer** ([script](Samples/gatherer.py), [card](Samples/cards/Gatherer-v2.0.png)) explores, collects items, banks them on its nest, fights back when shot, and heads home before time runs out. It also takes unlocked items from other robots' nests (raids), and patrols for new items once it has explored everything. It's commented step by step, so it's a good starting point for your own robot.
+- **Sentinel** ([script](Samples/sentinel.py), [card](Samples/cards/Sentinel-v2.0.png)) stays home, scans, and shoots any robot its latest scan found, scanning again after a miss. When shot by a robot it can't see, it fires back the way the shot came.
+- **Prospector** ([script](Samples/prospector.py), [card](Samples/cards/Prospector-v2.0.png)) is a treasure hunter: it picks loot by worth against distance and weight, and hurries heavy prizes straight home. Once it has explored everything, it patrols for new items.
+- **Pirate** ([script](Samples/pirate.py), [card](Samples/cards/Pirate-v2.0.png)) raids other robots' nests while their owners are away, and leaves locked nests alone.
+- **Bounty Hunter** ([script](Samples/bounty-hunter.py), [card](Samples/cards/BountyHunter-v2.0.png)) arms up with the best guns it finds and hunts robots carrying loot for their bounties (but not ones on or next to their own nest, where destroying them pays nothing), going home to repair when hurt unless it's winning the fight. When shot from out of sight, it closes in the way the shot came from.
+- **Bulwark** ([script](Samples/bulwark.py), [card](Samples/cards/Bulwark-v2.0.png)) stacks Armor and shields, collects close to home, and guards its nest from intruders.
+- **Sprinter** ([script](Samples/sprinter.py), [card](Samples/cards/Sprinter-v2.0.png)) banks its Blaster and Armor to move almost twice as fast, grabs light treasure, and runs from other robots. It can't fight, so it dies more often.
+
+Each sample also has a JavaScript twin with the same name ending in `.js` (such as [Samples/gatherer.js](Samples/gatherer.js)) that plays exactly the same moves. **Watch a battle** and **Test against** use the JavaScript twins, so they start without waiting for Python. The older cards (version 1.x, such as `Gatherer-v1.3.png`) hold the JavaScript code and still load.
 
 An older experimental robot, Tobor, is at [`Code/dist/tobor.js`](Code/dist/tobor.js).
 
 ## Class tournament
-For a class or a club: the workshop's **Class tournament** button opens a page where you load many robots at once (card images or `.js` scripts, from **Add robots…** or by dropping the files), as many as you like. Robots whose code has an error are listed with the line to fix and left out. Choose how many battles each robot plays (4 to 32) and how many robots share a battle (4, 3 or 2), then press **Start tournament**. Each round, the robots are shuffled into groups, so each one meets many others, and every battle is played on fixed maps without animation (about 3 seconds a battle). The standings rank the robots by average score (± its uncertainty), with wins, average place, kills, deaths and program errors, and **Save results as CSV** and **Save every battle as CSV** give files for a spreadsheet. The same robots, loaded in the same order, always get the same results. Leaving the page stops the tournament. Everything runs in your browser; nothing is uploaded.
+For a class or a club: the workshop's **Class tournament** button opens a page where you load many robots at once (card images or `.py` or `.js` scripts, from **Add robots…** or by dropping the files), as many as you like. Robots whose code has an error are listed with the line to fix and left out. Choose how many battles each robot plays (4 to 32) and how many robots share a battle (4, 3 or 2), then press **Start tournament**. Each round, the robots are shuffled into groups, so each one meets many others, and every battle is played on fixed maps without animation (about 3 seconds a battle, and about 10 seconds for a battle with a Python robot in it). The standings rank the robots by average score (± its uncertainty), with wins, average place, kills, deaths and program errors, and **Save results as CSV** and **Save every battle as CSV** give files for a spreadsheet. The same robots, loaded in the same order, always get the same results. Leaving the page stops the tournament. Everything runs in your browser; nothing is uploaded.
 
 ## Robot cards
 A robot card is a trading-card image of a robot that carries the robot's complete code. Save one from the workshop with **Save as card**, share the image, and anyone can load it into their workshop.
@@ -92,35 +96,35 @@ A robot card is a trading-card image of a robot that carries the robot's complet
 A card has two sides, saved side by side in one image.
 
 The **front** shows:
-- the robot's name (its `Program` class);
+- the robot's name (its `@name` field; see "Card fields" below);
 - a robot picture generated from its name and designer, so every robot looks different and keeps its picture when its code changes, in the colour of its `@colour` field (or one picked from its name and designer, so it doesn't change when you edit the code);
 - trait badges: the ones in its `@traits` field, or else ones guessed from its code (such as Raider, Hunter, Guard, Treasure Seeker, Evasive, Retaliator, Collector);
 - a description;
 - the card ID and how much of the card the code uses.
 
-The **back** shows the start of the code as text, above the **code strip**: the band of small shaded blocks that holds the complete code. It is compressed and protected by error correction, so a card still loads after normal JPEG re-compression, resizing, a thin border or crop, a slight tilt (up to about 3 degrees, as in a crooked photo or scan), or with only its back side. If it's damaged too badly, the workshop says so rather than loading broken code. The strip grows to fit the code, and a card holds about 14,000 bytes of compressed code, roughly 45–50 KB of JavaScript, so even large, competitive robots fit with room to spare. (Bigger robots can still battle; they just can't be saved as cards.) In the workshop, click a card to turn it over. Cards made before the two-sided design still load.
+The **back** shows the start of the code as text, above the **code strip**: the band of small shaded blocks that holds the complete code. It is compressed and protected by error correction, so a card still loads after normal JPEG re-compression, resizing, a thin border or crop, a slight tilt (up to about 3 degrees, as in a crooked photo or scan), or with only its back side. If it's damaged too badly, the workshop says so rather than loading broken code. The strip grows to fit the code, and a card holds about 14,000 bytes of compressed code, roughly 45–50 KB of code, so even large, competitive robots fit with room to spare. (Bigger robots can still battle; they just can't be saved as cards.) In the workshop, click a card to turn it over. Cards made before the two-sided design still load.
 
 Share the image file itself where you can: sites that shrink images a lot or re-compress them heavily can damage the strip.
 
 **Card fields.** Add these lines to the comment block at the top of your robot's code, and the card shows them in place of the comment summary:
-```javascript
-// @name Rusty
-// @description What your robot does. It can carry on
-//   over more than one line.
-// @designer Your name
-// @version 1.0
-// @colour teal
-// @traits Raider, Collector
-//
+```python
+# @name Rusty
+# @description What your robot does. It can carry on
+#   over more than one line.
+# @designer Your name
+# @version 1.0
+# @colour teal
+# @traits Raider, Collector
+#
 ```
-`@name` is the robot's name in battles and on its card (up to 30 characters); without it, the name is the class name (`class Rusty extends Program`). `@traits` sets the badges on the card (up to six, separated by commas); without it, they're guessed from the code. `@colour` picks the card's colour: one of red, vermilion, orange, gold, lime, green, teal, cyan, sky, blue, indigo, violet, magenta or pink. Without it, a colour is picked from the name and designer. `@name`, `@version`, `@designer` and `@colour` are one line each; `@description` and `@traits` can go on over the following comment lines. A field the game doesn't know (such as a misspelled `@nmae`, with a suggestion), a colour that isn't on the list, a name over 30 characters, and fields written inside a `/* */` comment (which the game doesn't read) are pointed out when you load or apply the code. Leave a blank comment line (`//`) after the fields. Without them, the card shows the first comment line and any numbered list in the comment block.
+`@name` is the robot's name in battles and on its card (up to 30 characters); without it, a Python robot is called "Unnamed Robot" (a JavaScript robot gets its class name). `@traits` sets the badges on the card (up to six, separated by commas); without it, they're guessed from the code. `@colour` picks the card's colour: one of red, vermilion, orange, gold, lime, green, teal, cyan, sky, blue, indigo, violet, magenta or pink. Without it, a colour is picked from the name and designer. `@name`, `@version`, `@designer` and `@colour` are one line each; `@description` and `@traits` can go on over the following comment lines. A field the game doesn't know (such as a misspelled `@nmae`, with a suggestion), a colour that isn't on the list, a name over 30 characters, and, in JavaScript, fields written inside a `/* */` comment (which the game doesn't read) are pointed out when you load or apply the code. Leave a blank comment line (`#`) after the fields. Without them, the card shows the first comment line and any numbered list in the comment block.
 
 
 
 
 ## The dungeon
 Each game builds a new 25×25 dungeon of rooms and corridors, **a quarter at a time**:
-- Each quarter has a 5×5 **home room**, placed at random in the outer half of the quarter, with a nest spot in its middle. A robot sitting on its nest is in the middle of a room, so there is always a way around it (though `findPath` only takes it if you ask it to avoid robots; see "findPath").
+- Each quarter has a 5×5 **home room**, placed at random in the outer half of the quarter, with a nest spot in its middle. A robot sitting on its nest is in the middle of a room, so there is always a way around it (though `find_path` only takes it if you ask it to avoid robots; see "find_path").
 - Corridors and rooms grow out from the home room at random, until the quarter has as much open ground as every other quarter.
 - Inside each quarter, a short passage is dug between two open spots that are far apart by walking, so every quarter has at least one loop: there's more than one way around.
 - A corridor across each middle line joins every quarter to its two neighbours, and a small **hub** room in the middle of the map is joined to every quarter, so the whole dungeon is connected, with several loops.
@@ -140,15 +144,15 @@ Each game builds a new 25×25 dungeon of rooms and corridors, **a quarter at a t
 A grid space can hold one robot and any number of items. At the start of each game, items are scattered on floor tiles in sets of four, one of each set in every quarter, outside the home rooms (12 items in all; 10 on an ordinary dungeon), so every quarter starts with the same loot. After that, new items keep appearing. On a quarter dungeon they come in sets of four every 2,000 ticks (at ticks 1,000, 3,000, 5,000, 7,000 and 9,000): the same item, worth the same, appears at the same moment somewhere in each quarter, often inside the home room. On an ordinary dungeon one new item appears anywhere on the floor every 500 ticks.
 
 ## Time and movement rules
-- **Game length.** The game lasts 10,000 ticks. `gameTime` **counts down** from 10,000 to 0, so `myData.gameTime` is also the time you have left. A bigger `gameTime` means earlier, not later.
+- **Game length.** The game lasts 10,000 ticks. `gameTime` **counts down** from 10,000 to 0, so `my['gameTime']` is also the time you have left. A bigger `gameTime` means earlier, not later.
 - **Turns.** A robot does one action at a time. Most actions take a number of ticks equal to the robot's **action time**, which is its total **bulk**. The program is called again on the tick after the action finishes, so a robot with an action time of 10 gets a new turn every 11 ticks. `Say` finishes at once, so the program is called again on the next tick.
 - **Bulk.** A bare robot has a bulk of 4, and every item it carries (equipped or not) adds its own bulk. A robot with its three starting items has an action time of 11, so it gets a new turn every 12 ticks.
-- **Moving.** `Move` takes one step toward its target, along a straight line. It doesn't find a way around walls: if the next tile on that line is a wall, the robot bumps into it and stays put. Use `findPath` (below) to get a route around obstacles. Diagonal steps take about 1.4 times as long.
+- **Moving.** `Move` takes one step toward its target, along a straight line. It doesn't find a way around walls: if the next tile on that line is a wall, the robot bumps into it and stays put. Use `find_path` (below) to get a route around obstacles. Diagonal steps take about 1.4 times as long.
 - **Meeting other robots.** If the next tile has a robot on it, the move fails (`lastAction` says which robot blocked it), unless that robot is stepping into your tile at the same time. Then the two robots swap places, so robots meeting head-on in a corridor can always get past each other. The swap happens when the slower of the two moves finishes.
 - **Your own nest.** A robot stepping onto its own nest always gets in: if another robot is standing on it, the two swap places (the owner's log says "Takes back its nest from …", the other's "Pushed off …'s nest"). So no robot can lock another out of its nest by parking on it.
 - **Ties.** Actions that finish on the same tick happen in a random order, so no robot always goes first.
 - **Failed actions.** If an action can't be started (for example, equipping an item you don't have), nothing is queued and the program is called again on the next tick. `lastAction` says why.
-- **Memory.** Your map only updates when you scan, except the tile you're standing on: after you take or drop an item, or try to take one, your `itemMap` for that tile shows what's really there. New items keep appearing all game, so once your robot has explored everything, it should keep going back to look at places it last scanned long ago (`myData.scanTime` says when you last saw each tile). A robot that just waits at home never sees them.
+- **Memory.** Your map only updates when you scan, except the tile you're standing on: after you take or drop an item, or try to take one, your `itemMap` for that tile shows what's really there. New items keep appearing all game, so once your robot has explored everything, it should keep going back to look at places it last scanned long ago (`my['scanTime']` says when you last saw each tile). A robot that just waits at home never sees them.
 
 ## Robots
 Every robot starts with:
@@ -191,7 +195,7 @@ A robot's stats are its base stats plus the stats of all its equipped items. Wor
 | Ancient AI Core | 70 | 1 |
 | Dragon Egg | 90 | 6 |
 
-**New items keep appearing** all game (on the usual quarter dungeon, in sets of four every 2,000 ticks; on an ordinary dungeon, one every 500 ticks: see "The dungeon"), and they're worth more the later they appear: an item's worth (in the table) is multiplied by 1 + 2 × the fraction of the game gone, so items appearing near the end are worth almost three times as much. Later items are also more often treasure (from 10% of new items at the start to 60% at the end), and later treasure is more often one of the valuable kinds (early on, every kind is equally likely). Treasure is marked with a gold diamond on the spectator map, and its data has `isTreasure: true`.
+**New items keep appearing** all game (on the usual quarter dungeon, in sets of four every 2,000 ticks; on an ordinary dungeon, one every 500 ticks: see "The dungeon"), and they're worth more the later they appear: an item's worth (in the table) is multiplied by 1 + 2 × the fraction of the game gone, so items appearing near the end are worth almost three times as much. Later items are also more often treasure (from 10% of new items at the start to 60% at the end), and later treasure is more often one of the valuable kinds (early on, every kind is equally likely). Treasure is marked with a gold diamond on the spectator map, and its data has `item['isTreasure']` set to `True`.
 
 Every robot starts with a Blaster, a Scanner and Armor. The other items are only found in the dungeon.
 
@@ -223,7 +227,7 @@ Because damage adds up, carrying two different weapons works. Because shields on
 
 Both robots are told about every hit:
 - The attacker's log shows the damage it did, and its missed shots.
-- The defender's log shows "Hit by" and the damage taken. Its `lastHit` record says who fired and roughly which way the shot came from (`direction`, one of eight compass directions). It also says exactly where from, but only if the attacker was within the defender's scan range; otherwise `from` is `null`.
+- The defender's log shows "Hit by" and the damage taken. Its `lastHit` record says who fired and roughly which way the shot came from (`direction`, one of eight compass directions). It also says exactly where from, but only if the attacker was within the defender's scan range; otherwise `from` is `None` (`null` in JavaScript).
 
 While a robot stands on its nest, each equipped Armor item repairs by 1 point every 15 ticks, up to its original 60.
 
@@ -245,209 +249,271 @@ Starting positions are fair. Each nest is in the middle of its own quarter's hom
 **Freshly banked items are locked.** An item put down on a nest can only be taken by the nest's owner for the next 1,200 ticks. After that, anyone standing on the nest can take it (a raid). This stops loot from bouncing straight back and forth between rival nests. Picking an item up and putting it down again starts its 1,200 ticks over.
 
 ## Tutorial
-Seven tutorial robots teach robot programming one idea at a time. Each is a complete robot that plays a full game, and each adds one idea to the one before (lesson 0 is written without a class, for students new to JavaScript), with notes at the top of its code explaining the new idea and suggesting things to try. Load them from the **Tutorial lessons** menu in the workshop, or read them in [`Samples/tutorial`](https://github.com/darozak/Advolition/tree/main/Samples/tutorial).
+Seven tutorial robots teach robot programming one idea at a time. Each is a complete robot that plays a full game, and each adds one idea to the one before (lesson 0 is plain Python, for students new to programming), with notes at the top of its code explaining the new idea and suggesting things to try. Load them from the **Tutorial lessons** menu in the workshop, or read them in [`Samples/tutorial`](https://github.com/darozak/Advolition/tree/main/Samples/tutorial).
 
 | Lesson | What it adds | Mean score |
 |---|---|---|
-| [0. First steps](Samples/tutorial/lesson0-first-steps.js) | Plain JavaScript before classes: variables, an array of places, a `for` loop, `if`/`else` and a function of your own. It visits four corners and goes home near the end. | 12 |
-| [1. Explorer](Samples/tutorial/lesson1-explorer.js) | The game loop: `run`, `myData` and actions. Equip, scan, and walk to the edge of what you've seen. | 3 |
-| [2. Collector](Samples/tutorial/lesson2-collector.js) | Scoring: take items, carry them home, and drop them on your nest. | 212 |
-| [3. Patroller](Samples/tutorial/lesson3-patroller.js) | Memory: new items keep appearing, so keep revisiting the places you saw longest ago. | 315 |
-| [4. Timekeeper](Samples/tutorial/lesson4-timekeeper.js) | Time: be home with your loot when the game ends, and only start trips you can finish. | 344 |
-| [5. Survivor](Samples/tutorial/lesson5-survivor.js) | Danger: remember where you were shot from, fight back only when you'd win, and otherwise run home. | 410 |
-| [6. Strategist](Samples/tutorial/lesson6-strategist.js) | Locks: raid unlocked nests, re-lock your own pile, and race for hub prizes. | 472 |
+| [0. First steps](Samples/tutorial/lesson0-first-steps.py) | Plain Python: variables, a list of places, a `for` loop, `if`/`else` and a function of your own. It visits four corners and goes home near the end. | 12 |
+| [1. Explorer](Samples/tutorial/lesson1-explorer.py) | The game loop: `run`, `my` and actions. Equip, scan, walk to the edge of what you've seen, and go home near the end. | 11 |
+| [2. Collector](Samples/tutorial/lesson2-collector.py) | Scoring: take items, carry them home, and drop them on your nest. | 231 |
+| [3. Patroller](Samples/tutorial/lesson3-patroller.py) | Memory: new items keep appearing, so keep revisiting the places you saw longest ago. | 323 |
+| [4. Timekeeper](Samples/tutorial/lesson4-timekeeper.py) | Time: be home with your loot when the game ends, and only start trips you can finish. | 349 |
+| [5. Survivor](Samples/tutorial/lesson5-survivor.py) | Danger: remember where you were shot from, fight back only when you'd win, and otherwise run home. | 376 |
+| [6. Strategist](Samples/tutorial/lesson6-strategist.py) | Locks: raid unlocked nests, re-lock your own pile, and race for hub prizes. It's written with the one-line steps (see "One-line steps"). | 519 |
 
-(Mean score over 32 games against Gatherer, Prospector and Bounty Hunter, every robot in every seat.) Lesson 6 is a good robot to make your own. The workshop's **New robot** template scores between lessons 5 and 6, with steps in the same style.
+(Mean score over 32 games against Gatherer, Prospector and Bounty Hunter, every robot in every seat.) Each lesson also has a JavaScript twin with the same name ending in `.js`, which plays exactly the same moves, so the scores are the same (see "JavaScript robots"). Lesson 6 is a good robot to make your own. **Starter**, at the end of the lessons in the menu ([`Python/examples/starter.py`](Python/examples/starter.py)), is a short robot built from one-line steps; it scores about the same as lesson 4. The workshop's **New robot** template scores between lessons 5 and 6, with steps in the same style.
 
 ## Programming your robot
-A program file must define a class that extends `Program`, give it a `run` method that takes the robot's scan data and returns an action, and end with an expression that creates an instance of the class. (A plain `function run(myData)` works too: see below.)
+A robot program is a Python file that imports the `advolition` library and defines a function called `run`. The game calls `run` once per turn with everything your robot knows (`my`, see "my (myData in JavaScript)"), and `run` returns one action. `from advolition import *` at the top gives you the actions and all the helpers. (Robots can also be written in JavaScript: see "JavaScript robots".)
 
 Here is the most basic "Hello world!" program:
-```javascript
-class MyProgram extends Program {
-    run(myData) {
-        return new Say('Hello world!');
-    }
-}
-new MyProgram();
+```python
+from advolition import *
+
+def run(my):
+    return Say('Hello world!')
 ```
 
-The same program instance is used for the whole game, so it can keep state in its own fields between calls.
+The file runs once, when the robot is loaded. Variables made outside `run` keep their values between turns. To change one inside `run`, write `global` and its name first:
+```python
+from advolition import *
 
-A program can also be one plain function called `run`, with no class (as in tutorial lesson 0). Variables declared outside it keep their values between turns, and `show(target, note)` works without `this.`:
-```javascript
-let turns = 0;
-function run(myData) {
-    turns = turns + 1;
-    return new Scan();
-}
+turns = 0
+
+def run(my):
+    global turns
+    turns = turns + 1
+    return Scan()
 ```
 
 Here is a slightly more useful start:
-```javascript
-class Starter extends Program {
-    constructor() {
-        super();
-        this.queue = [new Equip('Scanner'), new Equip('Blaster'), new Equip('Armor')];
-    }
+```python
+from advolition import *
 
-    run(myData) {
-        if (this.queue.length > 0) return this.queue.shift();
-        return new Scan();
-    }
-}
-new Starter();
+gear = ['Scanner', 'Blaster', 'Armor']   # still to equip
+
+def run(my):
+    if len(gear) > 0:
+        return Equip(gear.pop(0))
+    return Scan()
 ```
+(`gear.pop(0)` changes the list but doesn't make a new one, so it doesn't need `global`.)
 
-The method must be called `run`, all in small letters: a program whose class has no `run` method of its own (say, `Run`) can't battle, and the workshop says why.
+The function must be called `run`, all in small letters: a program with no `run` function (say, `Run`) can't battle, and the workshop says why.
 
-If a program throws an error, that robot does nothing for that turn and the error appears in its log. If a file has an error or doesn't end by creating the program, that robot is left out of the game and a message explains why.
+If `run` raises an error, that robot does nothing for that turn and the error appears in its log, with the line. If a file has an error when it loads, that robot is left out of the game and a message explains why.
 
 ### The sandbox
 Each program runs in its own sandbox (a Web Worker), separate from the game and from the other robots' programs.
-- A program can use `Program`, `Vector`, the action classes below, `findPath` and the other helpers (see "Helpers"). It can't see the game, the page, or other programs. The only information it gets is the `myData` passed to `run`.
-- Programs can't talk to each other or reach the network: browser features such as `fetch`, `BroadcastChannel`, `indexedDB` and `Worker` are removed from the sandbox.
-- If a program throws an error, its robot does nothing that turn and the error goes in its log.
-- `console.log` output appears in the browser's developer console.
-- A program has 1 second to load and 1 second to choose each action. If it takes longer, it is stopped and its robot does nothing for the rest of the game.
+- A program can use the `advolition` library (the actions below, `find_path` and the other helpers: see "Helpers") and Python's standard library (see "Python robots"). It can't see the game, the page, or other programs. The only information it gets is the `my` passed to `run`.
+- Programs can't talk to each other or reach the network: the browser features for the network, storage and other workers are removed from the sandbox.
+- `print` output appears in the robot's log under the arena (see "Debugging your robot").
+- A program has 1 second to choose each action. If it takes longer, it is stopped and its robot does nothing for the rest of the game. (Loading has a limit too: 1 second for a JavaScript robot, and up to a minute for a Python robot, since Python has to start first.)
 - Each tick waits until every program that is choosing an action has answered, so a slow program slows the whole game.
 
 ## Actions
-A program's `run` method returns one of these:
+`run` returns one of these:
 
 | Action | What it does |
 | ------ | ------------ |
-| `new Move(target)` | Moves one step toward the `target` Vector. If the next tile isn't passable or another robot is standing on it, the robot stays put, unless that robot is stepping into its tile, or the tile is the moving robot's own nest, in which case they swap places. |
-| `new Scan()` | Updates the robot's map within its scan range. Walls and doors block line of sight. |
-| `new Take(itemName, index?)` | Picks up the named item from the robot's tile, if it has room. If there are several, it takes the most valuable one it may take. Items on the nest of a destroyed robot can't be taken until it respawns, and items put down on a nest in the last 1,200 ticks can only be taken by its owner. |
-| `new Drop(itemName, index?)` | Drops the named item onto the robot's tile. |
-| `new Equip(itemName, index?)` | Equips the named item (you can also pass the item itself, such as `new Equip(me.items[2])`). If this goes over the limit of 4, the item equipped longest ago is unequipped. |
-| `new Unequip(itemName, index?)` | Unequips the named item. |
-| `new Attack(target)` | Attacks along a straight line toward the `target` Vector. |
-| `new Say(message)` | Writes a message (up to 200 characters; the rest is cut off) to the robot's log, and shows its first 60 above the robot in the arena. It finishes at once, so the program is called again on the next tick. |
+| `Move(target)` | Moves one step toward the `target` position (usually the first step of `find_path`). If the next tile isn't passable or another robot is standing on it, the robot stays put, unless that robot is stepping into its tile, or the tile is the moving robot's own nest, in which case they swap places. |
+| `Scan()` | Updates the robot's map within its scan range. Walls and doors block line of sight. |
+| `Take(item, index=None)` | Picks up the named item from the robot's tile, if it has room. If there are several, it takes the most valuable one it may take. Items on the nest of a destroyed robot can't be taken until it respawns, and items put down on a nest in the last 1,200 ticks can only be taken by its owner. |
+| `Drop(item, index=None)` | Drops the named item onto the robot's tile. |
+| `Equip(item, index=None)` | Equips the named item. If this goes over the limit of 4, the item equipped longest ago is unequipped. |
+| `Unequip(item, index=None)` | Unequips the named item. |
+| `Attack(target)` | Attacks along a straight line toward the `target` position. |
+| `Say(text)` | Writes a message (up to 200 characters; the rest is cut off) to the robot's log, and shows its first 60 above the robot in the arena. It finishes at once, so the program is called again on the next tick. |
 
-**Choosing which copy.** With several items of the same name, `Drop` and `Equip` use an unequipped one and `Unequip` an equipped one. To pick a particular copy, add its index: its place in your inventory (`myData.robots[myData.myID].items`) for `Drop`, `Equip` and `Unequip`, or its place in your tile's list (`myData.itemMap[x][y]`) for `Take`. The item at that index must have the name you give, or the action fails. For example, to equip your freshest Armor:
-```javascript
-const items = myData.robots[myData.myID].items;
-let best = -1;
-items.forEach((item, i) => {
-    if (item.name === 'Armor' && !item.isEquipped && (best < 0 || item.stats.armor > items[best].stats.armor)) best = i;
-});
-if (best >= 0) return new Equip('Armor', best);
+`Take`, `Drop`, `Equip` and `Unequip` take an item's name, such as `Equip('Scanner')`, or the item itself, such as `Equip(me(my)['items'][2])`.
+
+**Choosing which copy.** With several items of the same name, `Drop` and `Equip` use an unequipped one and `Unequip` an equipped one. To pick a particular copy, add its index: its place in your inventory (`me(my)['items']`) for `Drop`, `Equip` and `Unequip`, or its place in your tile's list (`my['itemMap'][x][y]`) for `Take`. The item at that index must have the name you give, or the action fails. For example, to equip your freshest Armor:
+```python
+items = me(my)['items']
+best = -1
+for i, item in enumerate(items):
+    if item['name'] == 'Armor' and not item['isEquipped']:
+        if best < 0 or item['stats']['armor'] > items[best]['stats']['armor']:
+            best = i
+if best >= 0:
+    return Equip('Armor', best)
 ```
 Indexes change when items move (equipping moves an item to the front of the inventory, and unequipping to the back), so work them out on the turn you use them.
 
-Positions use the `Vector` class: `new Vector(x, y)`. `Move` and `Attack` targets are rounded to the nearest whole tile. It has helpers such as `add`, `subtract`, `isEqualTo`, `getDistanceTo` and `getPathTo` (the straight line a move or shot follows, ignoring walls).
+**Positions.** Anything with an x and a y works as a position: `Pos(3, 4)`, a tuple `(3, 4)`, a dict `{'x': 3, 'y': 4}`, or a position from the game data. `Move` and `Attack` targets are rounded to the nearest whole tile. Positions compare by tile (`here(my) == home(my)`, `here(my) == (5, 19)`), unpack (`x, y = here(my)`), and add and subtract (`Pos(3, 4) + (1, 0)` is `Pos(4, 4)`). A `Pos` also works in sets and as a dict key, and has `distance_to(other)` (the straight-line distance, ignoring walls) and `neighbors()` (the 8 tiles around it). `pos(p)` turns any position into a `Pos`, `distance(a, b)` is the straight-line distance between two positions, and `same_place(a, b)` is `True` if they're the same tile.
 
-### findPath
-`findPath(myData, target, allowUnknown, avoidRobots)` returns the quickest walking route from your robot to `target`, as a list of steps, using what your robot knows about the map. It returns an empty list if there's no known route. If `target` isn't a position `{x, y}` (for example `undefined`), it throws an error that says so.
-- Scanned walls are avoided. Unscanned tiles are avoided too, unless `allowUnknown` is `true`.
-- Other robots are only avoided if `avoidRobots` is `true`: then any tile where you saw another robot in the last 200 ticks counts as blocked, except `target` itself (robots seen longer ago have probably moved on). Without it, a route can lead straight through a robot standing still, such as one sitting on its nest, and your moves will bump into it.
-- Walk the route one step at a time: `new Move(findPath(myData, target)[0])`. A good habit is to try `findPath(myData, target, false, true)` first and fall back to `findPath(myData, target)` if it finds no route.
+### find_path
+`find_path(my, target, allow_unknown=False, avoid_robots=False)` returns the quickest walking route from your robot to `target`, as a list of steps (each a `Pos`), using what your robot knows about the map. It returns an empty list if there's no known route. If `target` isn't a position (for example `None`), it raises an error that says so.
+- Scanned walls are avoided. Unscanned tiles are avoided too, unless `allow_unknown` is `True`.
+- Other robots are only avoided if `avoid_robots` is `True`: then any tile where you saw another robot in the last 200 ticks counts as blocked, except `target` itself (robots seen longer ago have probably moved on). Without it, a route can lead straight through a robot standing still, such as one sitting on its nest, and your moves will bump into it.
+- A good habit is to try `find_path(my, target, avoid_robots=True)` first and fall back to `find_path(my, target)` if it finds no route.
+
+Walk the route one step at a time, checking that there is one:
+```python
+route = find_path(my, target)
+if len(route) > 0:
+    return Move(route[0])
+```
+`go_to(my, target)` does all this for you (see "One-line steps").
 
 ## Helpers
-Besides `findPath`, every program can call these built-in helpers. They only use what your robot knows (`myData`), so they never reveal anything it hasn't seen, and they take no game time. The **Helpers** button in the workshop lists them with examples to copy. The template uses most of them.
+Besides `find_path`, every program can call these built-in helpers (`from advolition import *` brings them in). They only use what your robot knows (`my`), so they never reveal anything it hasn't seen, and they take no game time. The **Helpers** button in the workshop lists them with examples to copy. The template uses most of them.
 
-In the examples, `me` is `myData.robots[myData.myID]` and `home` is `new Vector(me.nest.x, me.nest.y)`.
+Options are keyword arguments, such as `best_item(my, min_worth=10, raid=True)`. A helper that takes a function, such as `nearest_tile`, takes an ordinary Python function or a `lambda`. Helpers that find nothing return `None`, and a distance with no known route is `INFINITY`. The helpers run as JavaScript inside the game, so they're quick.
+
+### Your robot
+| Helper | Returns |
+|---|---|
+| `me(my)` | Your own robot's data (`my['robots'][my['myID']]`): its `pos`, `nest`, `items`, `stats` and so on. |
+| `here(my)` | The tile your robot is on, as a `Pos`. |
+| `home(my)` | Your nest, as a `Pos`. |
+| `at_home(my)` | `True` if your robot is standing on its nest. |
+| `item_named(my, name)` | The first item you carry with this name, or `None`. |
+| `items_here(my)` | The items your map shows on your tile. `items_here(my, p)` gives those on tile `p`. |
 
 ### Getting around
 | Helper | Returns |
 |---|---|
-| `walkingDistance(myData, target, allowUnknown?)` | Steps to `target` by the quickest known route (a diagonal step counts 1.41), or `Infinity`. With `allowUnknown`, if there's no known route, it counts on the tiles you haven't seen being open. |
-| `ticksToReach(myData, target, allowUnknown?)` | About how many ticks the walk takes at your current bulk: steps × (bulk + 1). Without `allowUnknown` it's `Infinity` when you haven't scanned a way there yet, and `anything < Infinity` is always true, so pass `true` when you compare it with a time, such as `due < ticksToReach(myData, hub, true)`. |
-| `timeForTrip(myData, target, extraBulk = 0)` | About how many ticks a trip to `target` and then back home takes, by the known route if there is one. `extraBulk` adds the bulk of what you'll pick up there (`item.stats.bulk`) to the way back, since carrying more slows you down. Late in the game, only set off if `timeForTrip(myData, target, item.stats.bulk) * 1.3 + 100 < myData.gameTime`, or the robot may not get home in time. |
-| `distanceMap(myData, from, allowUnknown?)` | Walking distances from `from` to every tile, as `distances[x][y]` (`Infinity` where there's no known route). Use it instead of calling `walkingDistance` for many tiles. |
-| `nearestTile(myData, test, allowUnknown?)` | The closest tile, by walking distance, for which `test(x, y)` is true, or `null`. |
-| `canWalk(myData, x, y)` | `true` if you've scanned the tile and can walk on it. |
+| `walking_distance(my, target, allow_unknown=False)` | Steps to `target` by the quickest known route (a diagonal step counts 1.41), or `INFINITY`. With `allow_unknown`, if there's no known route, it counts on the tiles you haven't seen being open. |
+| `ticks_to_reach(my, target, allow_unknown=False)` | About how many ticks the walk takes at your current bulk: steps × (bulk + 1). Without `allow_unknown` it's `INFINITY` when you haven't scanned a way there yet, and `anything < INFINITY` is always `True`, so pass `True` when you compare it with a time, such as `due < ticks_to_reach(my, hub, True)`. |
+| `time_for_trip(my, target, extra_bulk=0)` | About how many ticks a trip to `target` and then back home takes, by the known route if there is one. `extra_bulk` adds the bulk of what you'll pick up there (`item['stats']['bulk']`) to the way back, since carrying more slows you down. Late in the game, only set off if `time_for_trip(my, target, item['stats']['bulk']) * 1.3 + 100 < my['gameTime']`, or the robot may not get home in time. (`has_time` checks this for you.) |
+| `distance_map(my, start, allow_unknown=False)` | Walking distances from `start` to every tile, as `distances[x][y]` (`INFINITY` where there's no known route). Use it instead of calling `walking_distance` for many tiles. |
+| `nearest_tile(my, test, allow_unknown=False)` | The closest tile (a `Pos`), by walking distance, for which `test(x, y)` is `True`, or `None`. |
+| `can_walk(my, x, y)` | `True` if you've scanned the tile and can walk on it. |
 
 ### Exploring
 | Helper | Returns |
 |---|---|
-| `isFrontier(myData, x, y)` | `true` for a walkable tile next to one you've never scanned: a place to explore from. |
-| `isStale(myData, x, y, age = 1000)` | `true` for a walkable tile you last scanned more than `age` ticks ago. |
-| `patrolTarget(myData, age = 1000)` | Where to look next once everything is explored: the nearest stale tile, or else the tile you saw longest ago. New items keep appearing, so a robot that stops looking misses them. |
+| `is_frontier(my, x, y)` | `True` for a walkable tile next to one you've never scanned: a place to explore from. |
+| `is_stale(my, x, y, age=1000)` | `True` for a walkable tile you last scanned more than `age` ticks ago. |
+| `patrol_target(my, age=1000)` | Where to look next once everything is explored: the nearest stale tile, or else the tile you saw longest ago. New items keep appearing, so a robot that stops looking misses them. |
 
-```javascript
-const edge = nearestTile(myData, (x, y) => isFrontier(myData, x, y));
-const target = edge || patrolTarget(myData);
+```python
+edge = nearest_tile(my, lambda x, y: is_frontier(my, x, y))
+target = edge if edge is not None else patrol_target(my)
 ```
+`explore_target(my)` does the same in one line.
 
 ### Items
 | Helper | Returns |
 |---|---|
-| `findItems(myData, options?)` | Every item you know of and could go and take, best first, as `{ pos, item, steps, value }` where `value` is worth per step. Items on your own nest, locked items and items you can't reach are left out. Options: `minWorth` (default 1), `raid` (default `false`; `true` includes unlocked items on other robots' nests), `maxSteps`, `avoid`, a function `(x, y)` that returns `true` for tiles to stay away from, and `memory`, your `Memory`: tiles where a `Take` failed in the last 300 ticks are skipped. `canTake` goes by what you last saw, so it can't know that a nest's owner was destroyed since; passing `memory` stops your robot from trying again and again. `minWorthPerBulk` leaves out items worth less than that per point of bulk: heavy, cheap gear slows the walk home, which matters late in the game. For scale, per point of bulk: Scanner and Armor are worth about 3, a Railgun about 6, the shields 8, a Blaster 10, and every treasure 11 or more. So 3 or less leaves nothing out, 4 leaves out Scanners and Armor, 7 also Railguns, and 11 keeps only treasure. |
-| `bestItem(myData, options?)` | The first entry of `findItems`, or `null`. |
-| `canTake(myData, x, y, item)` | `true` unless the lock rules stop you taking `item` from that tile, as far as you know: it was put down on another robot's nest less than 1,200 ticks ago, or that robot is destroyed. |
-| `lootItems(myData)` | The items you carry but haven't equipped. |
-| `carriedWorth(myData)` | Their total worth. |
-| `nestOwner(myData, x, y)` | The ID of the robot whose nest is there (once you've scanned that robot), or -1. |
-| `expiringItems(myData, withinTicks = 250, minWorth = 10)` | Items on your own nest whose lock runs out within `withinTicks` (or has already run out), most valuable first, as `{ item, index }`. Items whose lock lasts until the game ends are left out, since they're safe already. See "Defending your nest" below. |
-| `nestUnlockIn(myData, minWorth = 10)` | Ticks until the first item (worth at least `minWorth`) on your nest unlocks and can be raided: 0 if one already has, `Infinity` if none would. |
+| `find_items(my, min_worth=1, raid=False, max_steps=None, avoid=None, memory=None, min_worth_per_bulk=None)` | Every item you know of and could go and take, best first. Each entry has `pos`, `item`, `steps` and `value` (worth per step), read as `entry['pos']`. Items on your own nest, locked items and items you can't reach are left out. Options: `min_worth`; `raid` (`True` includes unlocked items on other robots' nests); `max_steps`; `avoid`, a function `(x, y)` that returns `True` for tiles to stay away from; and `memory`, your `Memory`: tiles where a `Take` failed in the last 300 ticks are skipped. `can_take` goes by what you last saw, so it can't know that a nest's owner was destroyed since; passing `memory` stops your robot from trying again and again. `min_worth_per_bulk` leaves out items worth less than that per point of bulk: heavy, cheap gear slows the walk home, which matters late in the game. For scale, per point of bulk: Scanner and Armor are worth about 3, a Railgun about 6, the shields 8, a Blaster 10, and every treasure 11 or more. So 3 or less leaves nothing out, 4 leaves out Scanners and Armor, 7 also Railguns, and 11 keeps only treasure. |
+| `best_item(my, ...)` | The first entry of `find_items` (with the same options), or `None`. |
+| `can_take(my, x, y, item)` | `True` unless the lock rules stop you taking `item` from that tile, as far as you know: it was put down on another robot's nest less than 1,200 ticks ago, or that robot is destroyed. |
+| `loot_items(my)` | The items you carry but haven't equipped. |
+| `carried_worth(my)` | Their total worth. |
+| `nest_owner(my, x, y)` | The ID of the robot whose nest is there (once you've scanned that robot), or -1. |
+| `expiring_items(my, within_ticks=250, min_worth=10)` | Items on your own nest whose lock runs out within `within_ticks` (or has already run out), most valuable first, each with `item` and `index`. Items whose lock lasts until the game ends are left out, since they're safe already. See "Defending your nest" below. |
+| `nest_unlock_in(my, min_worth=10)` | Ticks until the first item (worth at least `min_worth`) on your nest unlocks and can be raided: 0 if one already has, `INFINITY` if none would. |
 
-```javascript
-const best = bestItem(myData, { minWorth: 10, memory: this.memory });
-if (best) return new Move(findPath(myData, best.pos)[0]);
+```python
+best = best_item(my, min_worth=10, memory=memory)
+if best is not None:
+    return go_to(my, best['pos'], best['item']['name'])
 ```
 
 **Defending your nest.** Items you bank are locked for 1,200 ticks; after that, any robot standing on your nest can take them. Picking an item up and putting it down again starts its lock over. So while you're home, re-lock the valuable items whose lock is about to run out. Use the item's index, so you take that exact copy (`Take` without an index takes the most valuable copy, which may be one that's still locked for ages):
-```javascript
-if (atHome && me.items.length < me.stats.maxCarry) {
-    const e = expiringItems(myData)[0];
-    if (e) return new Take(e.item.name, e.index);   // drop it again on your next turn
-}
+```python
+robot = me(my)
+if at_home(my) and len(robot['items']) < robot['stats']['maxCarry']:
+    expiring = expiring_items(my)
+    if len(expiring) > 0:
+        e = expiring[0]
+        return Take(e['item']['name'], e['index'])   # drop it again on your next turn
 ```
-You can only re-lock while you're home, so a robot that's away a lot still gets raided. `nestUnlockIn(myData)` says when the first lock runs out; come home before then if the pile is worth guarding:
-```javascript
-if (!atHome && nestUnlockIn(myData) < ticksToReach(myData, home) + 50) { /* head home to re-lock the pile */ }
+`relock(my)` does this in one line. You can only re-lock while you're home, so a robot that's away a lot still gets raided. `nest_unlock_in(my)` says when the first lock runs out; come home before then if the pile is worth guarding:
+```python
+if not at_home(my) and nest_unlock_in(my) < ticks_to_reach(my, home(my)) + 50:
+    return go_to(my, home(my), 're-lock')
 ```
 
 ### Other robots and fighting
 | Helper | Returns |
 |---|---|
-| `otherRobots(myData, maxAge?)` | The other robots you've seen that are still alive, each with `age`: ticks since you last saw it (its position may have changed since). `maxAge` keeps only recent sightings. Even a robot your last scan found is a turn old by your next turn (about your ticks per step, often 10–20), so use a `maxAge` of 30 or more for "seen in my latest scan"; `otherRobots(myData, 0)` finds nothing. |
-| `isOnOwnNest(robot)` | `true` if `robot` is on its own nest, where its armor repairs and destroying it earns no bounty. |
-| `canHit(myData, target)` | `true` if a shot at `target` would get there as far as your map shows: no known wall, door or other robot in the way (checked both ways, as the game does). |
-| `hitDamage(myData, attacker, defender)` | The damage one hit from `attacker` does to `defender`, after shields. |
-| `duel(myData, other)` | How a stand-up fight with `other` would go if you both started firing now: `{ iWin, myHits, theirHits, myTicks, theirTicks }`. `iWin` is `true` if you'd destroy it first. It uses `other` as you last saw it. |
+| `other_robots(my, max_age=INFINITY)` | The other robots you've seen that are still alive, each with `age`: ticks since you last saw it (its position may have changed since). `max_age` keeps only recent sightings. Even a robot your last scan found is a turn old by your next turn (about your ticks per step, often 10–20), so use a `max_age` of 30 or more for "seen in my latest scan"; `other_robots(my, 0)` finds nothing. |
+| `nearest_robot(my, max_age=30)` | The closest other robot (in a straight line) seen in the last `max_age` ticks, or `None`. |
+| `is_on_own_nest(robot)` | `True` if `robot` is on its own nest, where its armor repairs and destroying it earns no bounty. |
+| `can_hit(my, target)` | `True` if a shot at `target` would get there as far as your map shows: no known wall, door or other robot in the way (checked both ways, as the game does). |
+| `hit_damage(my, attacker, defender)` | The damage one hit from `attacker` does to `defender`, after shields. |
+| `duel(my, other)` | How a stand-up fight with `other` would go if you both started firing now, with `i_win`, `my_hits`, `their_hits`, `my_ticks` and `their_ticks` (read as `duel(my, other).i_win`). `i_win` is `True` if you'd destroy it first. It uses `other` as you last saw it. |
 
-**`Memory`** remembers where you were shot from, so you can fight back or keep away, where a `Take` failed, and raids on your nest. Make one in your constructor and update it at the start of every `run`:
-```javascript
-constructor() { super(); this.memory = new Memory(); }
-run(myData) {
-    this.memory.update(myData);
-    if (this.memory.wasJustHit(myData)) { /* fight back or run */ }
-    const best = bestItem(myData, { avoid: (x, y) => this.memory.isDangerous(myData, x, y) });
+**`Memory`** remembers where you were shot from, so you can fight back or keep away, where a `Take` failed, and raids on your nest. Make one outside `run` and update it at the start of every `run`:
+```python
+memory = Memory()
+
+def run(my):
+    memory.update(my)
+    if memory.was_just_hit(my):
+        pass   # fight back or run
+    best = best_item(my, avoid=lambda x, y: memory.is_dangerous(my, x, y))
     ...
-}
 ```
-- `wasJustHit(myData, ticks = 30)`: hit in the last `ticks` ticks.
-- `recentShots(myData, forTicks = 1500)`: the shots at you in that time, newest first, as `{ pos, time, attackerID }`. When the shooter was out of scan range, `pos` is a guess 4 tiles away in the direction the shot came from.
-- `isDangerous(myData, x, y, radius = 4, forTicks = 1500)`: `true` within `radius` tiles of a recent shot's `pos`.
-- `takeFailedAt(myData, x, y, forTicks = 300)`: `true` if a `Take` failed on that tile in the last `forTicks` ticks (the item was locked, or gone). Pass `memory: this.memory` to `findItems` or `bestItem` to skip such tiles.
-- `wasRaided(myData, forTicks = 1500)`: `true` if you noticed a raid on your nest in the last `forTicks` ticks.
-- `recentRaids(myData, forTicks = 1500)`: those raids, newest first, as `{ time, items, worth }` (`items` is a list of item names). You only see your nest's pile when you stand on it or scan it, so a raid is noticed then, when items you didn't take yourself are missing, which may be a while after it happened.
+- `memory.was_just_hit(my, ticks=30)`: hit in the last `ticks` ticks.
+- `memory.recent_shots(my, for_ticks=1500)`: the shots at you in that time, newest first, each with `pos`, `time` and `attackerID`. When the shooter was out of scan range, `pos` is a guess 4 tiles away in the direction the shot came from.
+- `memory.is_dangerous(my, x, y, radius=4, for_ticks=1500)`: `True` within `radius` tiles of a recent shot's `pos`.
+- `memory.take_failed_at(my, x, y, for_ticks=300)`: `True` if a `Take` failed on that tile in the last `for_ticks` ticks (the item was locked, or gone). Pass `memory=memory` to `find_items` or `best_item` to skip such tiles.
+- `memory.was_raided(my, for_ticks=1500)`: `True` if you noticed a raid on your nest in the last `for_ticks` ticks.
+- `memory.recent_raids(my, for_ticks=1500)`: those raids, newest first, each with `time`, `items` and `worth` (`items` is a list of item names). You only see your nest's pile when you stand on it or scan it, so a raid is noticed then, when items you didn't take yourself are missing, which may be a while after it happened.
 
-If you call a helper with the wrong kind of argument, it throws an error that says so, such as `duel: expected a robot (from otherRobots or myData.robots), not an ID, got 1`. Your robot's log shows it with the line number.
+If you call a helper with the wrong kind of argument, it raises an error that says so, such as `best_item: expected min_worth as a number >= 0, got "5" (text, not a number)`. Your robot's log shows it with the line number.
 
 ### Timing
 | Helper | Returns |
 |---|---|
-| `ticksUntilNewItems(myData)` | Ticks until the next set of new items appears, or -1 if there are no more. |
-| `ticksUntilHubPrize(myData)` | Ticks until the next hub prize, or -1. |
-| `hubCenter(myData)` | The middle tile of the hub, where prizes appear, or `null` if there's no hub. |
+| `ticks_until_new_items(my)` | Ticks until the next set of new items appears, or -1 if there are no more. |
+| `ticks_until_hub_prize(my)` | Ticks until the next hub prize, or -1. |
+| `hub_center(my)` | The middle tile of the hub (a `Pos`), where prizes appear, or `None` if there's no hub. |
 
-`myData.rules` holds the game's settings and schedule: `duration`, `freshBankLock`, `respawnDelay`, `respawnProtection`, `bountyShare`, `maxShieldBlock`, `nestRepairInterval`, `newItemTimes` and `hubPrizeTimes` (each a list of `gameTime` values, which count down), and `hub` (`{x, y}` or `null`).
+`my['rules']` holds the game's settings and schedule: `duration`, `freshBankLock`, `respawnDelay`, `respawnProtection`, `bountyShare`, `maxShieldBlock`, `nestRepairInterval`, `newItemTimes` and `hubPrizeTimes` (each a list of `gameTime` values, which count down), and `hub` (a position, or `None`).
+
+### One-line steps
+These package the steps the tutorial lessons build up, so a first robot can be a few lines long (lesson 6, Starter and the **New robot** template use them). Each returns an action, or `None` when it doesn't apply, so they chain with `or`:
+```python
+action = gear_up(my) or bank(my) or pick_up_here(my, memory=memory)
+if action:
+    return action
+```
+
+| Step | What it does |
+|---|---|
+| `gear_up(my, names=('Scanner', 'Armor', 'Blaster'))` | Equips the first of these you carry but haven't equipped. |
+| `bank(my)` | At home with loot: drops one item on your nest. |
+| `pick_up_here(my, min_worth=1, memory=None, extra_check=None)` | Away from home, with room: takes the first item here worth at least `min_worth` that you're allowed to take. `memory` skips a tile where a `Take` just failed; `extra_check(item)` adds your own test. |
+| `relock(my, within_ticks=250, min_worth=15)` | At home: picks up a banked item whose lock is about to run out (`bank` drops it again next turn). |
+| `fire_back(my, memory)` | Just shot, the shooter is in sight, and you'd win the duel: shoots back. |
+| `go_to(my, target, note='')` | One step towards `target`, shown in the arena: around other robots unless that's a long way round, then straight, then through unseen tiles. Scans if there's no way, or if `target` is `None`. |
+
+`go_to` always returns an action (a `Scan` when there's nowhere to go), so check the target before calling it rather than chaining it with `or`. And three questions:
+
+| Question | Answer |
+|---|---|
+| `has_time(my, target, extra_bulk=0, margin=1.3, spare=100)` | `True` if there's time to go to `target` (picking up `extra_bulk` there) and still get home before the end. |
+| `time_to_go_home(my, margin=1.5, spare=100)` | `True` when your robot is away and should head home now. |
+| `explore_target(my, age=1000)` | The nearest edge of what you've seen, or once everything is explored, the place you saw longest ago. |
 
 ### Showing your robot's plan
-`this.show(target, note)`, called inside your program's `run`, tells the arena what your robot is up to. With **Show plans** ticked, the arena draws the route from your robot to `target` (as far as your robot knows the way) and `note` above it, such as `this.show(best.pos, 'Ruby')` or `this.show(home, 'home')`. The plan stays until you call `show` again; `this.show(null)` clears it. Notes longer than 40 characters are cut short with an ellipsis. If `target` isn't a position on the map, the robot's log says so (once). It only changes what spectators see, not how the game plays. The template and the tutorial lessons call it in their `goTo` method.
+`show(target, note)`, called inside `run`, tells the arena what your robot is up to. With **Show plans** ticked, the arena draws the route from your robot to `target` (as far as your robot knows the way) and `note` above it, such as `show(best['pos'], 'Ruby')` or `show(home(my), 'home')`. The plan stays until you call `show` again; `show(None)` clears it. Notes longer than 40 characters are cut short with an ellipsis. If `target` isn't a position, `show` raises an error that says so, and if it's a position off the map, the robot's log says so (once). It only changes what spectators see, not how the game plays. `go_to` calls it for you. Tutorial lessons 0, 2 and 3 call it in their own `walk_to` function, and the later lessons use `go_to`.
+
+## Python robots
+Python robots run in the browser with [Pyodide](https://pyodide.org) (real Python compiled to WebAssembly). The game has its own copy in [`Code/vendor/pyodide`](Code/vendor/pyodide), so nothing is loaded from other sites. The library is [`Python/advolition.py`](Python/advolition.py), and [Python/README.md](Python/README.md) has more about how it works. Code with a `def` line, or that imports `advolition`, is treated as Python. Some things to know:
+- **Start-up time.** Python starts the first time a Python robot battles in a session: about 1.5 to 2.3 seconds per robot. The very first time, the browser also downloads Python (about 5.7 MB, once; then it's cached). Python then stays ready for the next battle with the same code, so a 10-battle Test against starts it once.
+- **Speed.** A Python robot's turn takes about 2 to 3 times as long as a JavaScript robot's (about 2.3 ms for lesson 6 and about 3 ms for the larger samples, against about 1 ms), well inside the 1-second limit, so battles with Python robots run a little slower. Code you write yourself runs much slower in Python than in JavaScript (a route search written in Python took about 20 times as long), so heavy loops reach the limit sooner. The helpers run as JavaScript, so use them where you can.
+- **Memory.** Each Python robot has its own Python: four Python robots use about 300 MB more memory than four JavaScript ones.
+- **Reading the game data.** Field names are the game's own, in camelCase (see "my (myData in JavaScript)"). A misspelled name is an error that lists the fields there are: `no field named 'gametime' (it has: rules, mapSize, myID, gameTime, …)`. Objects have `len()`, `in` and `.get(name, default)`, but no `keys()` or `items()` method (a robot has a field called `items`). The data is read-only: it's a fresh copy every turn, so keep your own values in variables.
+- **`to_py`.** Each read of the game data goes through to the game (about 17 µs). To go through the whole map, copy it once: `grid = to_py(my['tileMap'])` makes plain Python lists in under a millisecond, and `to_py` of anything else makes plain dicts and lists. The sample robots do this once a turn.
+- **`global`.** Variables made outside `run` keep their values between turns. To change one inside `run`, write `global turns` (with its name) as the first line of `run`. Without it, Python says `UnboundLocalError`, and the workshop explains the fix.
+- **`print(...)`** writes a line in your robot's log under the arena (`Prints: ...`, at most 3 lines a turn, then `(and N more lines)`), and in Download logs. Lines printed while the program loads (outside `run`) show on its first turn.
+- **Standard modules.** Python's standard library is there (such as `math`, `random`, `collections`, `heapq`, `itertools`, `functools` and `dataclasses`). Other packages, such as `numpy`, aren't, and nothing can be downloaded.
+- **`random` is seeded** from the game, like JavaScript's `Math.random`, and draws the same numbers: `int(random.random() * n)` picks what `Math.floor(Math.random() * n)` picks. So the same game (for example a test-bench battle with **Same maps** ticked) plays out the same way every time, and a Python port of a JavaScript robot that uses randomness plays exactly like it.
+- **Errors** show the line, with Python's own message, such as `NameError: name 'bestitem' is not defined. Did you mean best_item?`.
 
 ## Debugging your robot
 - **The on-screen log** shows each robot's last 10 events. The same event repeated in a row is shown once with a count, such as `Scans the area ×12`.
-- **Download logs** saves every robot's complete log for the game as a text file. If your robot calls `this.show`, its notes are in there too, as `Plan:` lines each time the note changes, so you can read back what it meant to do.
-- **One clock.** Everything on screen and in the downloaded logs shows ticks counted up from the start of the game. Only the "Time left" label at the top counts down. (In your program, `gameTime` and the times in your own log still count down.)
+- **Download logs** saves every robot's complete log for the game as a text file. If your robot calls `show` (or `go_to`), its notes are in there too, as `Plan:` lines each time the note changes, so you can read back what it meant to do.
+- **One clock.** Everything on screen and in the downloaded logs shows ticks counted up from the start of the game. Only the "Time left" label at the top counts down. (In your program, `my['gameTime']` and the times in your own log still count down.)
 - **Failed actions are logged** too, for example `Take failed: no Railgun here`, so a robot stuck retrying something shows it in its log.
-- **Errors show their line.** Pressing **Apply changes** (or loading a script or card) checks the code and points to the line of any syntax error, selecting it in the editor. For a missing `}`, which the browser only notices far below, it points to the first `}` that doesn't line up with the block it closes. Then a short trial run catches errors that only happen while the code runs, and actions the game can't use. Errors your program throws while running are logged with their line number, such as `Program error on line 42: Cannot read properties of null (reading 'pos')`.
-- **`lastAction`**, in your own `myData.robots[myData.myID]`, tells your program how its last action turned out. For example: `{ command: 'take', status: 'failed', reason: 'inventory full' }`. Failed actions and invalid return values show up here too, so check it when your robot seems stuck.
+- **Errors show their line.** Pressing **Apply changes** (or loading a script or card) checks the code and points to the line of any syntax error, selecting it in the editor. Then a short trial run catches errors that only happen while the code runs, and actions the game can't use. Errors your program raises while running are logged with their line number, such as `Program error on line 42: TypeError: 'NoneType' object is not subscriptable`, often with a hint on how to fix it.
+- **`lastAction`**, in `me(my)['lastAction']`, tells your program how its last action turned out. For example: `{'command': 'take', 'status': 'failed', 'reason': 'inventory full'}`, so `me(my)['lastAction']['reason']` is `'inventory full'`. Failed actions and invalid return values show up here too, so check it when your robot seems stuck.
   Possible failure reasons:
 
   | Command | Reasons |
@@ -460,30 +526,30 @@ If you call a helper with the wrong kind of argument, it throws an error that sa
   | `equip` | `<item> is already equipped` |
   | `unequip` | `<item> isn't equipped` |
   | `say` | `nothing to say` (the message isn't text, or is empty) |
-  | any | `unknown command "<command>"`, `not a valid action: <why>` (such as `Move takes one position…`), or the error message if `run` threw an error |
-- **`lastHit`** tells you who last shot you, and from where if they were within your scan range.
-- **`console.log`** works inside your program. Its output appears in the browser's developer console (usually opened with F12).
+  | any | `unknown command "<command>"`, `not a valid action: <why>` (such as `Move takes one position…`), or the error message if `run` raised an error |
+- **`lastHit`**, in `me(my)['lastHit']`, tells you who last shot you, and from where if they were within your scan range.
+- **`print`** (in JavaScript, `console.log`) writes a line in your robot's log under the arena, as `Prints: ...` (at most 3 lines a turn), and in Download logs.
 
-## myData
-`run` receives a fresh copy of the robot's scan data each time. Because it is a copy, positions inside it are plain `{x, y}` objects without `Vector` methods. Use `new Vector(p.x, p.y)` if you need them.
+## my (myData in JavaScript)
+`run` receives a fresh copy of the robot's scan data each time, as `my`. The field names below are the game's own, in camelCase, and are read like a dictionary: `my['gameTime']`, `my['itemMap'][x][y]`, `me(my)['stats']['maxCarry']`, `item['isEquipped']`. Reading them as attributes works too (`my.gameTime`). Lists work like Python lists (`len`, `for`, `[i]`, `[-1]`, slices, `in`). In the tables, `true`, `false` and `null` are `True`, `False` and `None` in Python, and `Infinity` is `INFINITY`. A Vector is a position with `x` and `y` (`p['x']`, or `x, y = p`), which works wherever a position is needed.
 
 ### ScanData
 | Field | Type | Description |
 | ----- | ---- | ----------- |
 | `gameTime` | number | Ticks left in the game. |
-| `myID` | number | This robot's ID. Use `robots[myID]` for its own data. |
+| `myID` | number | This robot's ID. Use `robots[myID]` (or `me(my)`) for its own data. |
 | `mapSize` | Vector | The width and height of the map. |
 | `tileMap[x][y]` | number | The tile ID at x, y, or -1 if it hasn't been scanned. |
 | `tiles[n]` | Tile | Details for tile ID `n`. |
 | `itemMap[x][y]` | Item[] | Items seen at x, y as of the last scan there. |
 | `robotMap[x][y]` | number | The ID of the robot seen at x, y, or -1 for none. |
-| `robots[n]` | RobotData | What this robot knows about robot `n`. Its own entry is always current. Others are as of the last time they were scanned, and `undefined` until then. |
+| `robots[n]` | RobotData | What this robot knows about robot `n`. Its own entry is always current. Others are as of the last time they were scanned, and `None` until then. |
 | `robotCount` | number | How many robots are in the game. Robot IDs run from 0 to `robotCount - 1`. |
 | `rules` | object | The game's settings and schedule (see "Helpers"). |
 | `scanTime[x][y]` | number | The `gameTime` when x, y was last scanned, or -1 if it hasn't been scanned. |
 
 ### What you can see about other robots
-Scanning a robot shows its current position, nest, name, ID, whether it's alive, its stats (including its attack, shields and armor left), its inventory, and when it was destroyed or last respawned. You don't see its log, `lastAction` or `lastHit`: in another robot's data those are always empty. Your own entry, `myData.robots[myData.myID]`, always has everything.
+Scanning a robot shows its current position, nest, name, ID, whether it's alive, its stats (including its attack, shields and armor left), its inventory, and when it was destroyed or last respawned. You don't see its log, `lastAction` or `lastHit`: in another robot's data those are always empty. Your own entry, `me(my)`, always has everything.
 
 ### RobotData
 | Field | Type | Description |
@@ -498,12 +564,12 @@ Scanning a robot shows its current position, nest, name, ID, whether it's alive,
 | `items` | Item[] | Inventory. Equipped items come first. |
 | `lastScan` | number | The `gameTime` when this data was recorded. |
 | `deathTime` | number | The `gameTime` when the robot was last destroyed, or -1 if it never has been. It respawns 500 ticks later (at `deathTime - 500`, since `gameTime` counts down). |
-| `protectedUntil` | number | While `gameTime` is greater than this, the robot has just respawned and is protected. `Infinity` when it isn't protected. |
-| `lastAction` | object or null | How the robot's last action turned out: `command`, `status` (`'done'` or `'failed'`), `reason` (why it failed) and `time`. |
-| `lastHit` | object or null | The last time this robot was hit: `attackerID`, `attackerName`, `from` (the attacker's position, or `null` if it was beyond this robot's scan range), `direction` (a Vector whose `x` and `y` are each -1, 0 or 1: roughly which way the shot came from), `time` and `damage` (per element, after shields). `null` until it is first hit. |
+| `protectedUntil` | number | While `gameTime` is greater than this, the robot has just respawned and is protected. `INFINITY` when it isn't protected. |
+| `lastAction` | object or None | How the robot's last action turned out: `command`, `status` (`'done'` or `'failed'`), `reason` (why it failed) and `time`. |
+| `lastHit` | object or None | The last time this robot was hit: `attackerID`, `attackerName`, `from` (the attacker's position, or `None` if it was beyond this robot's scan range), `direction` (a Vector whose `x` and `y` are each -1, 0 or 1: roughly which way the shot came from), `time` and `damage` (per element, after shields). `None` until it is first hit. `from` is a Python keyword, so read it as `hit['from']` or `hit.get('from')`. |
 
 ### Stats
-Arrays indexed by element use 0 = Kinetic, 1 = Thermal, 2 = ElectroMagnetic.
+Lists indexed by element use 0 = Kinetic, 1 = Thermal, 2 = ElectroMagnetic.
 
 | Field | Type | Description |
 | ----- | ---- | ----------- |
@@ -524,7 +590,7 @@ Arrays indexed by element use 0 = Kinetic, 1 = Thermal, 2 = ElectroMagnetic.
 | `stats` | Stats | What the item adds when equipped. |
 | `isEquipped` | boolean | True if the item is equipped. |
 | `isTreasure` | boolean | True for treasure, which does nothing but is worth a lot. |
-| `lockedUntil` | number or missing | Only on items lying on a nest, put down in the last 1,200 ticks: until `gameTime` falls to this value, only the nest's owner can take the item. |
+| `lockedUntil` | number or missing | Only on items lying on a nest, put down in the last 1,200 ticks: until `gameTime` falls to this value, only the nest's owner can take the item. Use `item.get('lockedUntil')`, which is `None` when it's missing. |
 
 ### Tile
 | Field | Type | Description |
@@ -533,9 +599,83 @@ Arrays indexed by element use 0 = Kinetic, 1 = Thermal, 2 = ElectroMagnetic.
 | `key` | string | The map character for the tile. |
 | `transparent` | boolean | True if scans and attacks can pass through. |
 
+## JavaScript robots
+Robots can also be written in JavaScript, as all robots were before Python became the game's main language. JavaScript robots load, battle, Test against, save as cards and scripts (`.js`), and play in the class tournament like Python robots, and the two can play in the same battle.
+- **Starting one.** **New JavaScript robot** on a slot starts the template in JavaScript. The tutorial lessons in JavaScript are at the bottom of the **Tutorial lessons** menu, under **The same lessons in JavaScript** (in [`Samples/tutorial`](Samples/tutorial), `lesson0-first-steps.js` to `lesson6-strategist.js`; lesson 0 is written without a class, for students new to JavaScript). The sample robots in JavaScript are [`Samples/gatherer.js`](Samples/gatherer.js) and so on, and their older cards (version 1.x, such as [`Gatherer-v1.3.png`](Samples/cards/Gatherer-v1.3.png)) hold the JavaScript code. Each plays exactly the same moves as its Python twin.
+- **The Helpers panel** shows JavaScript names and examples when you press **JavaScript** at its top (and opens that way while you edit a JavaScript robot).
+
+A program file must define a class that extends `Program`, give it a `run` method that takes the robot's scan data (`myData`, the same data as `my`) and returns an action, and end with an expression that creates an instance of the class:
+```javascript
+class MyProgram extends Program {
+    run(myData) {
+        return new Say('Hello world!');
+    }
+}
+new MyProgram();
+```
+
+The same program instance is used for the whole game, so it can keep state in its own fields between calls. The method must be called `run`, all in small letters: a class with no `run` method of its own (say, `Run`) can't battle, and the workshop says why. If a file has an error or doesn't end by creating the program, that robot is left out of the game.
+
+A program can also be one plain function called `run`, with no class (as in JavaScript lesson 0). Variables declared outside it keep their values between turns, and `show(target, note)` works without `this.`:
+```javascript
+let turns = 0;
+function run(myData) {
+    turns = turns + 1;
+    return new Scan();
+}
+```
+
+How JavaScript differs from Python:
+- **Actions** are classes, made with `new`: `new Scan()`, `new Move(target)`, `new Take(itemName, index?)`, `new Drop(...)`, `new Equip(...)`, `new Unequip(...)`, `new Attack(target)`, `new Say(message)`. Apply points out an action with the wrong capitals (`new drop(...)`) or without `new`.
+- **Helpers** have the same arguments, with camelCase names: `findPath(myData, target, allowUnknown, avoidRobots)`, `walkingDistance`, `ticksToReach`, `timeForTrip(myData, target, extraBulk)`, `distanceMap`, `nearestTile`, `canWalk`, `isFrontier`, `isStale`, `patrolTarget`, `findItems`, `bestItem`, `canTake`, `lootItems`, `carriedWorth`, `nestOwner`, `expiringItems`, `nestUnlockIn`, `otherRobots`, `isOnOwnNest`, `canHit`, `hitDamage`, `duel` (`{ iWin, myHits, theirHits, myTicks, theirTicks }`), `ticksUntilNewItems`, `ticksUntilHubPrize` and `hubCenter`. Options are an object, such as `bestItem(myData, { minWorth: 10, raid: true, memory: this.memory })`, and functions are arrow functions, such as `(x, y) => isFrontier(myData, x, y)`. Helpers that find nothing return `null`, and no route is `Infinity`. A program that defines its own function or class with a helper's name (such as `Memory` or `canTake`) uses its own version.
+- **`Memory`** is made with `new Memory()`, usually in the constructor, with methods `update`, `wasJustHit`, `recentShots`, `isDangerous`, `takeFailedAt`, `wasRaided` and `recentRaids`.
+- **Python only:** `me`, `here`, `home`, `at_home`, `item_named`, `items_here` and the one-line steps (`gear_up`, `bank`, `go_to` and so on) have no JavaScript versions. JavaScript robots write them out, such as `const me = myData.robots[myData.myID]` and `const home = new Vector(me.nest.x, me.nest.y)`; the JavaScript lessons have a `goTo` method.
+- **The game data** is read with dots: `myData.gameTime`, `me.stats.maxCarry`, `myData.itemMap[x][y]`. A robot not seen yet is `undefined` in `myData.robots`. Apply points out a property with the wrong capitals (`me.stats.maxcarry`).
+- **Positions** use the `Vector` class: `new Vector(x, y)`. Positions in `myData` are plain `{x, y}` objects without `Vector` methods; use `new Vector(p.x, p.y)` to get `add`, `subtract`, `isEqualTo`, `getDistanceTo` and `getPathTo` (the straight line a move or shot follows, ignoring walls). Helpers and actions accept either.
+- **Plans:** `this.show(target, note)` in a class, or `show(target, note)` in a plain function.
+- **`console.log`** writes to the robot's log as `Prints: ...`, like `print`.
+- **`Math.random`** is seeded from the game, as Python's `random` is.
+- **Card fields** go in `//` comment lines at the top, such as `// @name Rusty`. Fields inside a `/* */` comment aren't read.
+- **The sandbox** removes `fetch`, `BroadcastChannel`, `indexedDB` and `Worker`, and a JavaScript program has 1 second to load.
+- **Errors.** For a missing `}`, which the browser only notices far below, Apply points to the first `}` that doesn't line up with the block it closes. Errors while running are logged as, for example, `Program error on line 42: Cannot read properties of null (reading 'pos')`.
+
+For example, a robot that equips its gear, then walks to the best item it knows of, avoiding where it was shot from:
+```javascript
+class Collector extends Program {
+    constructor() {
+        super();
+        this.memory = new Memory();
+        this.queue = [new Equip('Scanner'), new Equip('Blaster'), new Equip('Armor')];
+    }
+
+    run(myData) {
+        this.memory.update(myData);
+        if (this.queue.length > 0) return this.queue.shift();
+        const best = bestItem(myData, { minWorth: 10, avoid: (x, y) => this.memory.isDangerous(myData, x, y) });
+        if (best) {
+            const route = findPath(myData, best.pos);
+            if (route.length > 0) {
+                this.show(best.pos, best.item.name);
+                return new Move(route[0]);
+            }
+        }
+        return new Scan();
+    }
+}
+new Collector();
+```
+
 ## What changed for robot programs
 Rule changes sometimes change the data your program gets. Robots saved as cards keep their old code, so check this list if a robot that used to work starts logging program errors.
 
+- **Python's `random` works properly.** `randint`, `choice`, `shuffle` and the rest draw evenly (they only gave every other value, such as 1, 3 or 5 for `randint(1, 6)`), `random.seed('text')` works, and a `random.Random()` of your own is seeded from the game too, so it plays the same way every time. `random.random()` still draws the same numbers as JavaScript's `Math.random`.
+- **Tutorial lesson 1 (v1.1) goes home near the end of the game**, as lesson 0 does, so it ends on its nest and scores a little.
+- **Python library 1.2:** `to_py` also turns positions into plain dicts; game objects support `keys()`, `values()` and `dict(...)`; `Pos` supports `<=`, `>`, `>=` and `(3, 4) - pos`.
+- **Add sample robots adds at most 2 Python robots;** the others come in JavaScript, which plays the same, to keep memory down on school laptops.
+- **Python is the main language.** The tutorial lessons (0 to 6) and the seven sample robots are now in Python (`Samples/tutorial/lesson0-first-steps.py`, `Samples/gatherer.py` and so on, with cards version 2.0), and each plays exactly the same moves as its JavaScript version, which is still there with the same name ending in `.js`. **New robot** starts a Python robot (**New JavaScript robot** a JavaScript one), **Add sample robots** loads the Python samples, the **Helpers** panel shows Python first, and this guide shows Python. JavaScript robots still load, battle and play against Python robots (see "JavaScript robots"). Python's `random` now draws the same seeded numbers as JavaScript's `Math.random`, so a Python port of a robot that uses randomness plays exactly like the original.
+- **Robots can be written in Python** (see "Python robots"), with the `advolition` library.
+- **`console.log` (and Python's `print`) writes to the robot's log** under the arena, at most 3 lines a turn, instead of only the browser's developer console.
+- **Python library 1.1:** `my['robots'][i]` is `None` for a robot not seen yet (it raised an error, which made `fire_back` fail); positions from the game unpack as `x, y`; helpers that return a position return a `Pos`; `find_path` returns a plain list of `Pos`; new: `to_py`, `Pos` arithmetic and `neighbors()`, `len()` of game objects, and `index`/`count` on game lists. The Python starter robot now goes home when its hands are full.
 - **A plain `function run(myData)` works**, without a class (see tutorial lesson 0). `show` can then be called without `this.`.
 - **A class without a `run` method is an error that says so** (such as `Run` written with a capital R), instead of the robot quietly doing nothing.
 - **"Program stopped" counts as an error** in Test against, and its failed actions after that aren't counted.

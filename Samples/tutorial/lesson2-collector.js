@@ -19,8 +19,8 @@
 // we're carrying that isn't equipped gear).
 //
 // TRY THIS
-// - Change when it goes home: in step 5, change the 40 in
-//   carriedWorth(myData) >= 40. Going home more often is safer; going less
+// - Change when it goes home: change the number 40 in step 5 (the code
+//   line just under "// 5."). Going home more often is safer; going less
 //   often wastes fewer trips. Use "Test against" before and after: it plays
 //   the same maps every time, so you can see the difference.
 // - Battle it against the Gatherer sample.

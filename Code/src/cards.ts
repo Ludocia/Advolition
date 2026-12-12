@@ -262,8 +262,8 @@ namespace Cards {
         if (declared.length) return declared[0];
         const any = (code.match(new RegExp(`class\\s+(${id})\\s+extends\\s+Program\\b`, 'u')) || [])[1];
         if (any) return any;
-        // A plain function run(myData) has no class: use its @name, if any.
-        const named = code.match(/^\s*\/\/\s*@name\s+(\S.*)$/m);
+        // A plain function run(myData), or a Python robot, has no class: use its @name, if any.
+        const named = code.match(/^\s*(?:\/\/|#)\s*@name\s+(\S.*)$/m);
         return named ? named[1].trim().replace(/\s+/g, '') || 'Unnamed Robot' : 'Unnamed Robot';
     }
 
@@ -314,7 +314,9 @@ namespace Cards {
         const header: string[] = [];
         for (const line of code.split('\n')) {
             const t = line.trim();
+            // Comment lines: // in JavaScript, # in Python.
             if (t.startsWith('//')) header.push(t.replace(/^\/\/\s*/, ''));
+            else if (t.startsWith('#') && !t.startsWith('#!')) header.push(t.replace(/^#\s*/, ''));
             else if (t) break;
         }
         // A description or traits list can continue on the following comment
@@ -346,17 +348,18 @@ namespace Cards {
         let traits: string[] = [];
         if (fields.traits) traits = fields.traits.split(',').map(t => t.trim()).filter(t => t).slice(0, 6);
         else {
-            const takes = /new Take\(/.test(code), attacks = /new Attack\(/.test(code);
+            // JavaScript (new Take) or Python (Take, and the library's steps).
+            const takes = /\bTake\(|pick_up_here\(|\brelock\(/.test(code), attacks = /\bAttack\(|fire_back\(/.test(code);
             if (takes && /['"]Nest['"]/.test(code)) traits.push('Raider');
             if (attacks && /robotMap/.test(code) && /bounty|prey|\bhunt/i.test(code)) traits.push('Hunter');
             if (attacks && !takes) traits.push('Guard');
             if (/isTreasure|[Tt]reasure/.test(code) && takes) traits.push('Treasure Seeker');
             if (/\bflee|run away|runs? from|escape|keep away/i.test(code)) traits.push('Evasive');
-            if (attacks && /lastHit/.test(code)) traits.push('Retaliator');
+            if (attacks && /lastHit|fire_back\(/.test(code)) traits.push('Retaliator');
             else if (attacks && !traits.includes('Guard')) traits.push('Fighter');
             if (takes) traits.push('Collector');
-            if (/new Drop\(/.test(code)) traits.push('Banker');
-            if (/findPath|[Ff]rontier/.test(code)) traits.push('Explorer');
+            if (/\bDrop\(|\bbank\(/.test(code)) traits.push('Banker');
+            if (/findPath|find_path|[Ff]rontier|explore_target/.test(code)) traits.push('Explorer');
             for (const w of ['Railgun', 'Ion Gun', 'Blaster', 'Shield']) if (code.includes(w)) traits.push(w);
             traits = traits.slice(0, 6);
         }
@@ -680,7 +683,7 @@ namespace Cards {
             ctx.font = '11px ui-monospace, Menlo, Consolas, monospace'; ctx.textAlign = 'left';
             for (let n = 0; n < Math.min(fits, lines.length); n++) {
                 const line = (n === fits - 1 && lines.length > fits) ? `… ${(lines.length - n).toLocaleString()} more lines in the code strip` : lines[n];
-                ctx.fillStyle = /^\s*\/\//.test(line) ? '#6a9955' : '#c8c8c8';
+                ctx.fillStyle = /^\s*(\/\/|#(?!!))/.test(line) ? '#6a9955' : '#c8c8c8';
                 ctx.fillText(line, 44, listTop + 18 + n * lineH);
             }
             ctx.restore();

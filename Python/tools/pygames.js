@@ -1,5 +1,5 @@
 // Plays the same games with a JavaScript lesson and its Python port in seat 0 (vs Gatherer, Prospector, Bounty Hunter)
-// and compares the scores. Usage: node pygames.js lesson0-first-steps:lesson0_first_steps.py [more pairs] [--seeds 300,301] [--capture]
+// and compares the scores. Usage: node pygames.js lesson0-first-steps:lesson0-first-steps.py [more pairs] [--seeds 300,301] [--capture]
 // Needs Pyodide here: npm install (see package.json). Run it from any directory.
 const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
@@ -62,7 +62,7 @@ const server = http.createServer((req, res) => {
   const others = ['gatherer', 'prospector', 'bounty-hunter'].map(n => fs.readFileSync(root + '/Samples/' + n + '.js', 'utf8'));
   for (const [jsName, pyName] of pairs) {
     const jsCode = fs.readFileSync(`${root}/Samples/tutorial/${jsName}.js`, 'utf8');
-    const pyCode = fs.readFileSync(`${root}/Python/examples/${pyName}`, 'utf8');
+    const pyCode = fs.readFileSync(`${root}/Samples/tutorial/${pyName}`, 'utf8');
     for (const seed of seeds) {
       const play = (lang, code) => page.evaluate(async ({ lang, code, others, seed }) => {
         rng.setSeed(seed);

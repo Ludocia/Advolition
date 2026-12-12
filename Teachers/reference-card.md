@@ -1,61 +1,77 @@
 # Advolition reference card
 
 ## How a robot works
-The game calls your robot's `run(myData)` every time it's ready to act. `run` looks at `myData` (everything your robot knows) and **returns one action**. The action takes some time (ticks), then `run` is called again. A game lasts 10,000 ticks; `myData.gameTime` counts down to 0. **Your score is what you've banked (dropped on your own nest), plus your robot and everything it carries if it's home when the game ends.**
+The game calls your robot's `run(my)` every time it's ready to act. `run` looks at `my` (everything your robot knows) and **returns one action**. The action takes some time (ticks), then `run` is called again. A game lasts 10,000 ticks; `my['gameTime']` counts down to 0. **Your score is what you've banked (dropped on your own nest), plus your robot and everything it carries if it's home when the game ends.**
 
-```javascript
-// Plain function (lesson 0)            // Class (lessons 1-6)
-function run(myData) {                  class MyRobot extends Program {
-    return new Scan();                      run(myData) {
-}                                               return new Scan();
-                                            }
-                                        }
-                                        new MyRobot();   // the file must end like this
+```python
+from advolition import *    # the actions and helpers
+
+turns = 0                   # kept from turn to turn
+
+
+def run(my):
+    global turns            # needed to change turns inside run
+    turns = turns + 1
+    if turns % 4 == 1:
+        return Scan()
+    return go_to(my, home(my), 'home')
 ```
 
-## Actions (always with `new`, capital first letter)
+## Actions (capital first letter; always `return` one)
 | Action | Does |
 |---|---|
-| `new Scan()` | Look around. Your map only updates when you scan. |
-| `new Move(step)` | Take one step toward `step`, usually `findPath(myData, target)[0]`. |
-| `new Take('Name')` | Pick up the named item from the tile you're on. |
-| `new Drop('Name')` | Put it down. Drop items on your own nest to bank them. |
-| `new Equip('Name')` / `new Unequip('Name')` | Put on or take off an item you carry (up to 4 equipped). |
-| `new Attack(position)` | Shoot along a straight line toward `position`. |
-| `new Say('text')` | Write a message in your log and above your robot. |
+| `Scan()` | Look around. Your map only updates when you scan. |
+| `Move(step)` | Take one step toward `step`, usually `find_path(my, target)[0]`. |
+| `Take('Name')` | Pick up the named item from the tile you're on. |
+| `Drop('Name')` | Put it down. Drop items on your own nest to bank them. |
+| `Equip('Name')` / `Unequip('Name')` | Put on or take off an item you carry (up to 4 equipped). |
+| `Attack(position)` | Shoot along a straight line toward `position`. |
+| `Say('text')` | Write a message in your log and above your robot. |
 
-## What you know: `myData`
+`print(...)` also writes to your robot's log, under the arena.
+
+## What you know: `my`
 | Code | Means |
 |---|---|
-| `const me = myData.robots[myData.myID];` | Your own robot. |
-| `me.pos`, `me.nest` | Where you are, and your home. Both have `.x` and `.y`. |
-| `me.items` | What you carry: each has `.name`, `.isEquipped`, `.stats.worth`, `.stats.bulk`. |
-| `me.stats.armor`, `me.stats.maxCarry` | Armor left; how many items you can carry. |
-| `me.lastAction.reason` | Why your last action failed, if it did. |
-| `me.lastHit` | Who shot you last (`attackerID`, `from`), or `null`. |
-| `myData.gameTime` | Ticks left in the game. |
-| `myData.itemMap[x][y]` | The items you've seen on tile x, y. |
+| `robot = me(my)` | Your own robot. |
+| `here(my)`, `home(my)`, `at_home(my)` | Where you are; your nest; whether you're on it. `x, y = here(my)` |
+| `robot['items']` | What you carry: each has `['name']`, `['isEquipped']`, `['stats']['worth']`, `['stats']['bulk']`. |
+| `item_named(my, 'Scanner')` | The item with that name you carry, or `None`. |
+| `robot['stats']['armor']`, `robot['stats']['maxCarry']` | Armor left; how many items you can carry. |
+| `robot['lastAction']['reason']` | Why your last action failed, if it did. |
+| `robot['lastHit']` | Who shot you last (`['attackerID']`, `['from']`), or `None`. |
+| `my['gameTime']` | Ticks left in the game. |
+| `items_here(my)` | The items you've seen on your tile. |
+
+Field names are the game's own, in camelCase (`gameTime`, `maxCarry`). Dots work too: `robot.stats.armor`.
 
 ## Helpers you'll use most
 | Helper | Gives |
 |---|---|
-| `findPath(myData, target, true)` | The route to `target` as a list of steps; take `[0]`. `true`: guess unseen tiles are open. |
-| `nearestTile(myData, (x, y) => isFrontier(myData, x, y))` | The nearest place to explore from. |
-| `bestItem(myData)` | The best item to go and get: `{ pos, item }`, or `null`. |
-| `carriedWorth(myData)` | The worth of the loot you carry. |
-| `patrolTarget(myData)` | Where to look for new items once everything is explored. |
-| `ticksToReach(myData, me.nest, true)` | About how long the walk home takes. |
-| `duel(myData, robot).iWin` | `true` if you'd win a fight with `robot`. |
+| `find_path(my, target, True)` | The route to `target` as a list of steps; take `[0]`. `True`: guess unseen tiles are open. |
+| `go_to(my, target, 'note')` | One step toward `target` (a `Move`, or a `Scan` if there's no way), shown in the arena. |
+| `nearest_tile(my, lambda x, y: is_frontier(my, x, y))` | The nearest place to explore from, or `None`. |
+| `best_item(my)` | The best item to go and get (`['pos']`, `['item']`), or `None`. |
+| `carried_worth(my)` | The worth of the loot you carry. |
+| `patrol_target(my)` | Where to look for new items once everything is explored. |
+| `ticks_to_reach(my, home(my), True)` | About how long the walk home takes. |
+| `has_time(my, target)` | `True` if there's time to go there and still get home. |
+| `duel(my, robot).i_win` | `True` if you'd win a fight with `robot`. |
+
+**One-line steps** return an action, or `None` when they don't apply, so they chain with `or`: `gear_up(my)`, `bank(my)`, `pick_up_here(my)`, `relock(my)`, `fire_back(my, memory)`.
 
 The workshop's **Helpers** button lists them all, with examples you can copy.
 
 ## Common mistakes
 | You see | Check |
 |---|---|
-| `Scna is not defined` | Spelling. Names are case-sensitive: `Scan`, `myData`, `maxCarry`. |
-| `A } is probably missing…` / `one } too many…` | Every `{` needs one `}`. Keep code indented so you can see which goes with which. |
-| `Write new Scan(...)` | Actions need `new`. |
-| `Cannot read properties of undefined` | Something on that line doesn't exist: a misspelled property, or a helper that found nothing (check for `null`). |
-| `not a valid action: run returned nothing` | Every way through `run` must end with `return` and an action. |
+| `NameError: name 'scan' is not defined` | Spelling. Names are case-sensitive: `Scan`, `find_path`, `my['gameTime']`. |
+| `IndentationError` or `SyntaxError` | Indent each block the same (4 spaces); `if`, `for` and `def` lines end with `:`. |
+| `UnboundLocalError: cannot access local variable 'turns'` | Add `global turns` as the first line inside `run`. |
+| `no field named 'gametime'` | Field names are camelCase: the message lists the right ones. |
+| `'NoneType' object is not subscriptable` | A helper found nothing (`None`). Check `if best is not None:` first. |
+| `run returned nothing` | Every way through `run` must end with `return` and an action. |
 | `Program stopped: took longer than 1000 ms` | A loop that never ends. |
 | Score 0 | Your robot banked nothing and wasn't home when the game ended. |
+
+JavaScript robots use the same actions with `new` (`return new Scan();`) and camelCase helpers (`findPath`, `bestItem`).

@@ -17,6 +17,94 @@ namespace Workshop {
     const OLD_STORAGE_KEYS = ['advolition-shop-v1', 'advolition-pit-v1'];
     let slots: Slot[] = [];
 
+    // The same robot in Python, with the Python library's one-line steps.
+    const PY_TEMPLATE = `# A new Python robot. It already works: it explores, picks up items, brings
+# them home, fights when it would win and runs when it wouldn't. Change it to
+# make it your own.
+#
+# To rename it, change the @name line below. The name is shown in battles
+# and on its card.
+#
+# @name MyPyRobot
+# @description Describe what your robot does. This text appears on its card.
+# @designer Your name
+# @version 0.1
+#
+# Each turn, run(my) goes through the steps below in order and does the
+# first one that applies. Each step returns an action, or None when it
+# doesn't apply. The helpers (best_item, go_to, has_time and so on) are in
+# How to play, under "Helpers", and in the Helpers panel.
+
+from advolition import *
+
+memory = Memory()   # remembers where we were shot from, and failed Takes
+turns = 0
+
+
+def run(my):
+    global turns
+    memory.update(my)
+    turns = turns + 1
+    robot = me(my)
+
+    # Step 1. Gear up: equip the starting kit.
+    action = gear_up(my)
+    if action:
+        return action
+
+    # Step 2. Fight back if we were just shot and would win; otherwise run.
+    action = fire_back(my, memory)
+    if action:
+        return action
+    fleeing = memory.was_just_hit(my)
+
+    # Step 3. Time to go home? Items only score once they're on the nest.
+    if time_to_go_home(my):
+        return go_to(my, home(my), 'home')
+
+    # Step 4. Bank: at home, drop what we carry.
+    action = bank(my)
+    if action:
+        return action
+
+    # Step 5. Pick up a valuable item on this tile, if there's time to bring it home.
+    action = pick_up_here(my, memory=memory, extra_check=lambda item: has_time(my, here(my), item['stats']['bulk']))
+    if action:
+        return action
+
+    # Step 6. Look around every few turns (the map only updates when we scan).
+    if turns % 6 == 1:
+        return Scan()
+
+    # Step 7. Go home when hurt, fleeing, or carrying enough.
+    hands_full = len(robot['items']) >= robot['stats']['maxCarry']
+    if fleeing or robot['stats']['armor'] < 30 or carried_worth(my) >= 60 or hands_full:
+        return Scan() if at_home(my) else go_to(my, home(my), 'home')
+
+    # Step 8. Collect: the best item we know of, away from where we were shot.
+    best = best_item(my, memory=memory, avoid=lambda x, y: memory.is_dangerous(my, x, y))
+    if best is not None and has_time(my, best['pos'], best['item']['stats']['bulk']):
+        return go_to(my, best['pos'], best['item']['name'])
+
+    # Step 9. Explore the nearest edge of the map we've seen, then patrol.
+    target = explore_target(my)
+    if target is not None and target == here(my):
+        return Scan()
+    if target is not None and has_time(my, target):
+        return go_to(my, target, 'explore')
+
+    # Nothing worth the trip: wait at home.
+    return Scan() if at_home(my) else go_to(my, home(my), 'home')
+
+
+# Ideas to try:
+# - Raid: best_item(my, raid=True, memory=memory) also finds unlocked items
+#   on other nests.
+# - Defend your nest: put "or relock(my)" after bank(my) in step 4.
+# - Hub prizes: ticks_until_hub_prize(my) and hub_center(my) say when and
+#   where the next one appears.
+`;
+
     // A minimal robot to start from.
     const TEMPLATE = `// A new robot. It already works: it explores, picks up items, brings them
 // home, fights when it would win and runs when it wouldn't. Change it to
@@ -213,7 +301,7 @@ new MyRobot();
         const card = el('canvas', 'slot-card');
         cardView.append(card);
         cardView.onclick = () => cardView.classList.toggle('back');
-        const placeholder = el('div', 'slot-placeholder', 'Drop a card image or a .js script here, or use Load.');
+        const placeholder = el('div', 'slot-placeholder', 'Drop a card image or a script (.js or .py) here, or use Load.');
         cardBox.append(cardView, placeholder);
 
         const side = el('div', 'slot-side');
@@ -222,10 +310,12 @@ new MyRobot();
         const fileLabel = el('label', 'button', 'Load card or script');
         const file = el('input');
         file.type = 'file';
-        file.accept = 'image/*,.js,.txt,text/javascript,text/plain';
+        file.accept = 'image/*,.js,.py,.txt,text/javascript,text/x-python,text/plain';
         file.className = 'visually-hidden';   // still reachable with Tab, unlike `hidden`
         fileLabel.append(file);
         const newButton = el('button', '', 'New robot');
+        newButton.title = 'Start a new Python robot from a template';
+        const newJavaScript = el('button', '', 'New JavaScript robot');
         const reviewButton = el('button', '', 'Review code');
         const saveCard = el('button', '', 'Save as card');
         const saveScript = el('button', '', 'Save script');
@@ -236,7 +326,7 @@ new MyRobot();
         test.title = `${MATCHUP_LABEL}: plays 10 battles against the robots you pick, on the same maps every time, and shows where your robot's points went.`;
         test.append(new Option(`${MATCHUP_LABEL}…`, ''));
         for (const [file, label] of OPPONENTS) test.append(new Option(label, file));
-        actions.append(fileLabel, newButton, reviewButton, saveCard, saveScript, test, clear);
+        actions.append(fileLabel, newButton, newJavaScript, reviewButton, saveCard, saveScript, test, clear);
         side.append(status, actions);
         body.append(cardBox, side);
 
@@ -297,8 +387,13 @@ new MyRobot();
             if (f) loadFile(i, f);
         });
         newButton.onclick = () => {
-            if (slots[i].code && !confirm('Replace the robot in this slot with a new, blank robot?')) return;
-            setSlot(i, TEMPLATE, 'New robot', 'A new robot from the template. Edit its code below.');
+            if (slots[i].code && !confirm('Replace the robot in this slot with a new robot?')) return;
+            setSlot(i, PY_TEMPLATE, 'New robot', 'A new robot from the template. Edit its code below. Python starts the first time it battles, which takes a few seconds.');
+            openReview(i, true);
+        };
+        newJavaScript.onclick = () => {
+            if (slots[i].code && !confirm('Replace the robot in this slot with a new JavaScript robot?')) return;
+            setSlot(i, TEMPLATE, 'New JavaScript robot', 'A new JavaScript robot from the template. Edit its code below.');
             openReview(i, true);
         };
 
@@ -320,8 +415,9 @@ new MyRobot();
             if (editor.value !== views[i].shown && slots[i].code) applyEdits(i);   // save what's in the editor
             const code = slots[i].code;
             if (!code) return;
-            download(new Blob([code], { type: 'text/javascript' }), `${fileName(code)}.js`);
-            setStatus(i, `Script saved as ${fileName(code)}.js (in your downloads).`, 'ok');
+            const ext = SandboxedBot.isPython(code) ? 'py' : 'js';
+            download(new Blob([code], { type: ext === 'py' ? 'text/x-python' : 'text/javascript' }), `${fileName(code)}.${ext}`);
+            setStatus(i, `Script saved as ${fileName(code)}.${ext} (in your downloads).`, 'ok');
         };
         clear.onclick = () => { if (confirm('Remove this robot from the workshop?')) clearSlot(i); };
 
@@ -334,6 +430,18 @@ new MyRobot();
         const changed = code !== slots[i].code, edited = changed || / \(edited\)$/.test(slots[i].source);
         setSlot(i, code, slots[i].source.replace(/ \(edited\)$/, '') + (edited ? ' (edited)' : ''), changed ? 'Changes applied.' : 'No changes to apply; checked the code again.', 'ok', true);
     }
+
+    // What the lint says about one line of the code, as " (…)", or ''.
+    // With skipFieldNames, leaves out the wrong-case field warnings (when the
+    // error already says field names are case-sensitive).
+    function lintAt(code: string, line: number, skipFieldNames: boolean = false): string {
+        if (!line) return '';
+        const found = SandboxedBot.lint(code, itemNames()).filter(l => l.line === line && !(skipFieldNames && /field names are case-sensitive/.test(l.message))).map(l => l.message);
+        return found.length ? ' ' + found.join(' ') : '';
+    }
+
+    // The message to show once a Python robot's check finds no problem.
+    let afterCheck: ({ message: string, kind: '' | 'ok' | 'warn' | 'error' } | null)[] = [];
 
     // Which slots hold a robot that can't battle (its code has an error, or
     // doesn't create a program).
@@ -363,15 +471,26 @@ new MyRobot();
                     if (changes[i] !== change) return;
                     const at = problem && problem.entry.match(/on line (\d+)/);
                     if (at && showLine && !views[i].review.hidden) CodeEditor.goToLine(views[i].editor, Number(at[1]));
-                    if (problem) setStatus(i, `${showLine ? 'Applied' : 'Loaded'}, but in a short trial run your robot hit an error: ${problem.entry}.${problem.hint} ` +
+                    const waiting = afterCheck[i];
+                    afterCheck[i] = null;
+                    if (!problem && waiting) setStatus(i, waiting.message, waiting.kind);
+                    if (problem) setStatus(i, `${showLine ? 'Applied' : 'Loaded'}, but in a short trial run your robot hit an error: ${problem.entry}${/[.?!]$/.test(problem.entry) ? '' : '.'}${problem.hint}${lintAt(code, at ? Number(at[1]) : 0, /case-sensitive/.test(problem.entry))} ` +
                         (problem.entry.startsWith('Program stopped')
                             ? 'A robot whose turn takes that long is stopped and does nothing for the rest of the battle. Look for a loop that never ends.'
                             : 'It can still battle, but it does nothing on every turn the error happens. The robot\'s log in the arena shows it too.'), 'error');
                 }
+                else if (changes[i] === change && afterCheck[i]) { setStatus(i, afterCheck[i]!.message, afterCheck[i]!.kind); afterCheck[i] = null; }
             } catch (e) {
                 if (changes[i] !== change) return;
+                afterCheck[i] = null;
                 broken[i] = true;
-                setStatus(i, `This robot can't battle because ${e instanceof Error ? e.message : e}`, 'error');
+                const text = e instanceof Error ? e.message : String(e);
+                const line = text.match(/on line (\d+)/);
+                const hint = SandboxedBot.loadHint(text);
+                setStatus(i, `This robot can't battle because ${text}${/[.?!:]$/.test(text) ? '' : '.'}${hint ? ' ' + hint : ''}${lintAt(code, line ? Number(line[1]) : 0)}`, 'error');
+                // A Python program's errors are found when it loads, with their line.
+                const at = text.match(/on line (\d+)/);
+                if (at && showLine && !views[i].review.hidden) CodeEditor.goToLine(views[i].editor, Number(at[1]));
             }
         }
         updateBattleButton();
@@ -383,6 +502,12 @@ new MyRobot();
     // trial running alongside a test used to change the test's maps).
     let trial: Promise<unknown> = Promise.resolve();
     const checks = new Set<Promise<void>>();   // program checks under way (each may start a trial)
+    // The language of the robot being edited (for the Helpers panel), if any.
+    export function editingLanguage(): 'python' | 'javascript' | undefined {
+        const open = views.findIndex((v, i) => v && !v.review.hidden && slots[i] && slots[i].code);
+        const i = open >= 0 ? open : slots.findIndex(s => s && s.code);
+        return i < 0 ? undefined : SandboxedBot.isPython(slots[i].code!) ? 'python' : 'javascript';
+    }
     export function trialsDone() { return Promise.all([...checks, trial].map(p => p.catch(() => null))); }
 
     // A simple opponent for trial runs, so mistakes in code about other robots
@@ -418,7 +543,7 @@ new Wanderer();`;
                 await game.run(false);
                 const error = (game.fullLogs[0] || []).find(line => /^Program (error|stopped)|failed: (not a valid action|unknown command)/.test(line.entry));
                 if (error) {
-                    const hint = SandboxedBot.runtimeHint(error.entry);
+                    const hint = SandboxedBot.runtimeHint(error.entry, code);
                     return { entry: error.entry, hint: hint ? ' ' + hint : '' };
                 }
             }
@@ -504,7 +629,7 @@ new Wanderer();`;
             v.source.textContent = '';
             (v.card.parentElement as HTMLElement).hidden = true;
             v.placeholder.hidden = false;
-            v.placeholder.textContent = 'Drop a card image or a .js script here, or use Load.';
+            v.placeholder.textContent = 'Drop a card image or a script (.js or .py) here, or use Load.';
             v.review.hidden = true;
             v.reviewButton.textContent = 'Review code';
             v.root.style.removeProperty('--slot-hue');
@@ -552,7 +677,16 @@ new Wanderer();`;
         if (lint.length > 3) warnings.push(`(and ${lint.length - 3} more like this)`);
         if (warnings.length && kind === 'ok') { message = message.replace(/\.$/, '') + ', but check this: ' + warnings.join(' '); kind = 'warn'; }
         else for (const warning of warnings) message += ' ' + warning;
-        setStatus(i, message, kind);
+        // A Python robot takes a moment to check (Python starts first), so say
+        // so, and give the result once the check is done: "Changes applied."
+        // first and an error a second later is easy to miss.
+        if (SandboxedBot.isPython(code) && kind !== 'error') {
+            afterCheck[i] = { message, kind };
+            setStatus(i, 'Checking your Python code (the first time, Python takes a few seconds to start)…');
+        } else {
+            afterCheck[i] = null;
+            setStatus(i, message, kind);
+        }
         if (lint.length && showLine && !views[i].review.hidden) CodeEditor.goToLine(views[i].editor, lint[0].line);
         render(i);
         updateBattleButton();
@@ -574,9 +708,10 @@ new Wanderer();`;
     // ------------------------------------------------------------------------
     // Loading cards and scripts.
     // ------------------------------------------------------------------------
-    // A robot script defines a class that extends Program, or a plain function run(myData).
+    // A robot script defines a class that extends Program, or a plain function
+    // run(myData), or is a Python robot (def run(my)).
     export function looksLikeRobot(text: string): boolean {
-        return /extends\s+Program/.test(text) || /\bfunction\s+run\s*\(/.test(text);
+        return /extends\s+Program/.test(text) || /\bfunction\s+run\s*\(/.test(text) || SandboxedBot.isPython(text);
     }
 
     async function loadFile(i: number, file: File) {
@@ -597,7 +732,7 @@ new Wanderer();`;
             const text = await file.text();
             if (stale()) return;
             if (!looksLikeRobot(text)) {
-                setStatus(i, `${file.name} doesn't look like a robot script: it should define a class that extends Program, or a function run(myData).`, 'error');
+                setStatus(i, `${file.name} doesn't look like a robot script: it should define a class that extends Program, or a function run(myData) (in Python: def run(my):).`, 'error');
                 return;
             }
             setSlot(i, text, `Script: ${file.name}`, 'Script loaded.', 'ok', false, true);
@@ -613,14 +748,23 @@ new Wanderer();`;
         ['gatherer.js,prospector.js,bounty-hunter.js', 'Gatherer + Prospector + Bounty Hunter'],
     ];
 
+    // Python lessons first; the JavaScript versions play exactly the same.
     export const LESSONS = [
-        { file: 'lesson0-first-steps.js', title: '0. First steps: plain JavaScript' },
-        { file: 'lesson1-explorer.js', title: '1. Explorer: scan and explore' },
-        { file: 'lesson2-collector.js', title: '2. Collector: take items, bank them' },
-        { file: 'lesson3-patroller.js', title: '3. Patroller: find new items' },
-        { file: 'lesson4-timekeeper.js', title: '4. Timekeeper: be home at the end' },
-        { file: 'lesson5-survivor.js', title: '5. Survivor: fight or run' },
-        { file: 'lesson6-strategist.js', title: '6. Strategist: raid, defend, race' },
+        { file: 'lesson0-first-steps.py', title: '0. First steps: plain Python' },
+        { file: 'lesson1-explorer.py', title: '1. Explorer: scan and explore' },
+        { file: 'lesson2-collector.py', title: '2. Collector: take items, bank them' },
+        { file: 'lesson3-patroller.py', title: '3. Patroller: find new items' },
+        { file: 'lesson4-timekeeper.py', title: '4. Timekeeper: be home at the end' },
+        { file: 'lesson5-survivor.py', title: '5. Survivor: fight or run' },
+        { file: 'lesson6-strategist.py', title: '6. Strategist: raid, defend, race' },
+        { file: 'python:starter.py', title: 'Starter: a first robot from one-line steps' },
+        { file: 'lesson0-first-steps.js', title: 'JavaScript 0. First steps: plain JavaScript' },
+        { file: 'lesson1-explorer.js', title: 'JavaScript 1. Explorer' },
+        { file: 'lesson2-collector.js', title: 'JavaScript 2. Collector' },
+        { file: 'lesson3-patroller.js', title: 'JavaScript 3. Patroller' },
+        { file: 'lesson4-timekeeper.js', title: 'JavaScript 4. Timekeeper' },
+        { file: 'lesson5-survivor.js', title: 'JavaScript 5. Survivor' },
+        { file: 'lesson6-strategist.js', title: 'JavaScript 6. Strategist' },
     ];
 
     // Loads a tutorial lesson into the first empty slot and opens its code.
@@ -631,9 +775,17 @@ new Wanderer();`;
         const i = slots.findIndex(s => !s.code);
         if (i < 0) { if (message) message.textContent = 'All four slots are full. Clear one to load a tutorial lesson.'; return; }
         try {
-            const response = await fetch(`Samples/tutorial/${file}`);
+            const python = file.startsWith('python:');
+            const response = await fetch(python ? `Python/examples/${file.slice('python:'.length)}` : `Samples/tutorial/${file}`);
             if (!response.ok) throw new Error(response.statusText);
-            setSlot(i, await response.text(), `Tutorial: ${lesson.title.split(':')[0].replace(/^(\d)\./, 'lesson $1')}`, 'Tutorial lesson loaded. Read the notes at the top of its code, then try the ideas under TRY THIS.');
+            const code = await response.text();
+            if (python) setSlot(i, code, 'Example: Starter',
+                'Example robot loaded. Python starts the first time it battles, which takes a few seconds. Read the notes at the top of its code.');
+            else {
+                const js = file.endsWith('.js');
+                setSlot(i, code, `Tutorial: lesson ${file.charAt(6)}${js ? ' (JavaScript)' : ''}`,
+                    'Tutorial lesson loaded. Read the notes at the top of its code, then try the ideas under TRY THIS.' + (js ? '' : ' Python starts the first time it battles, which takes a few seconds.'));
+            }
             openReview(i, true);
             if (message) message.textContent = '';
         } catch (e) {
@@ -648,25 +800,34 @@ new Wanderer();`;
         updateBattleButton();
         try { await addSamples(); } finally { loadingSamples = false; updateBattleButton(); }
     }
+    // Python robots take about 125 MB each while they battle, so at most this
+    // many are in the workshop at once from Add sample robots; the other
+    // samples come in their JavaScript versions, which play exactly the same.
+    const MAX_PYTHON_SAMPLES = 2;
     async function addSamples() {
-        const samples = ['Samples/gatherer.js', 'Samples/sentinel.js', 'Samples/prospector.js', 'Samples/pirate.js', 'Samples/bounty-hunter.js', 'Samples/bulwark.js', 'Samples/sprinter.js'];
+        const samples = ['gatherer', 'sentinel', 'prospector', 'pirate', 'bounty-hunter', 'bulwark', 'sprinter'];
         const empty = slots.map((s, i) => s.code ? -1 : i).filter(i => i >= 0);
         const message = document.getElementById('workshop-message');
         if (empty.length === 0) { if (message) message.textContent = 'All four slots are full. Clear one to add a sample robot.'; return; }
-        let loaded = 0;
-        for (const path of samples) {
+        let python = slots.filter(s => s.code && SandboxedBot.isPython(s.code)).length;
+        let loaded = 0, inJavaScript = 0;
+        for (const name of samples) {
             if (loaded >= empty.length) break;
+            const ext = python < MAX_PYTHON_SAMPLES ? 'py' : 'js';
             try {
-                const response = await fetch(path);
+                const response = await fetch(`Samples/${name}.${ext}`);
                 if (!response.ok) throw new Error(response.statusText);
                 const i = empty[loaded++];
-                setSlot(i, await response.text(), `Sample: ${path.split('/').pop()}`, 'Sample robot loaded.');
+                if (ext === 'py') python++; else inJavaScript++;
+                setSlot(i, await response.text(), `Sample: ${name}.${ext}`, ext === 'py' ? 'Sample robot loaded.' : 'Sample robot loaded (its JavaScript version, which plays exactly like the Python one).');
             } catch (e) {
                 if (message) message.textContent = "The sample robots couldn't be loaded here. They load on the live site, or you can download the sample cards from the home page and load those.";
                 return;
             }
         }
-        if (message) message.textContent = '';
+        if (message) message.textContent = inJavaScript > 0
+            ? `${inJavaScript === 1 ? 'One sample was' : inJavaScript + ' samples were'} added in JavaScript: each Python robot uses about 125 MB while it battles, so at most ${MAX_PYTHON_SAMPLES} Python samples are added at once, which school laptops handle easily. The JavaScript versions play exactly like the Python ones; their Python code is on the home page.`
+            : '';
     }
 
     // ------------------------------------------------------------------------

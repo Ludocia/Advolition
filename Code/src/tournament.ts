@@ -45,14 +45,30 @@ namespace Tournament {
     }
 
     async function add(file: string, code: string) {
-        const syntax = await SandboxedBot.findSyntaxError(code);
-        entries.push({ name: uniqueName(Cards.describe(code).name), file, code, problem: syntax ? `line ${syntax.line}: ${syntax.message}` : '' });
+        let problem = '';
+        if (SandboxedBot.isPython(code)) {
+            // Python is only checked by loading it (which starts Python: a
+            // few seconds the first time).
+            setStatus(`Checking ${file} (Python)…`);
+            try { (await SandboxedBot.load(code)).stop(); }
+            catch (e) { problem = (e instanceof Error ? e.message : String(e)).replace(/^its program has an error on line (\d+):\s*/, 'line $1: ').replace(/^its program /, 'it '); }
+        } else {
+            const syntax = await SandboxedBot.findSyntaxError(code);
+            if (syntax) problem = `line ${syntax.line}: ${syntax.message}`;
+        }
+        entries.push({ name: uniqueName(Cards.describe(code).name), file, code, problem });
     }
 
+    let checking = 0;   // files still being read and checked: Start waits for them
+
     async function addFiles(files: FileList | File[]) {
-        setStatus(`Reading ${files.length} ${files.length === 1 ? 'file' : 'files'}…`);
+        const list = Array.from(files);
+        checking++;
+        updateButtons();
+        setStatus(`Reading ${list.length} ${list.length === 1 ? 'file' : 'files'}…`);
         const unread: string[] = [];
-        for (const file of Array.from(files)) {
+        for (const [k, file] of list.entries()) {
+            if (list.length > 1) setStatus(`Checking file ${k + 1} of ${list.length}: ${file.name}… (Start waits until every file is checked.)`);
             try {
                 if (file.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name)) {
                     const result = await Cards.read(await createImageBitmap(file));
@@ -66,12 +82,19 @@ namespace Tournament {
             } catch (e) {
                 unread.push(`${file.name} (couldn't be read)`);
             }
+            showEntries();   // each robot appears as soon as it's checked
         }
+        checking--;
         setStatus(unread.length ? `Couldn't load: ${unread.join('; ')}.` : `${entries.length} ${entries.length === 1 ? 'robot' : 'robots'} loaded.`, unread.length ? 'error' : '');
         showEntries();
     }
 
     async function addSamples() {
+        checking++;
+        updateButtons();
+        try { await addSampleFiles(); } finally { checking--; showEntries(); }
+    }
+    async function addSampleFiles() {
         for (const file of ['gatherer.js', 'sentinel.js', 'prospector.js', 'pirate.js', 'bounty-hunter.js', 'bulwark.js', 'sprinter.js']) {
             try {
                 const response = await fetch(`Samples/${file}`);
@@ -108,13 +131,19 @@ namespace Tournament {
     function updateButtons() {
         const ready = entries.filter(e => !e.problem).length;
         const start = el('tournament-start') as HTMLButtonElement;
-        start.disabled = running > 0 || ready < 2;
-        start.textContent = ready >= 2 ? `Start tournament with ${ready} robots` : 'Start tournament';
+        start.disabled = running > 0 || ready < 2 || checking > 0;
+        start.textContent = checking > 0 ? 'Checking robots…' : ready >= 2 ? `Start tournament with ${ready} robots` : 'Start tournament';
         (el('tournament-stop') as HTMLButtonElement).disabled = running === 0;
         (el('tournament-clear') as HTMLButtonElement).disabled = running > 0 || !entries.length;
         const size = Number((el('tournament-size') as HTMLSelectElement).value), games = Number((el('tournament-games') as HTMLSelectElement).value);
         const total = Math.ceil(ready / size) * games;
-        el('tournament-plan').textContent = ready >= 2 ? `${total} battles in all, about ${Math.max(1, Math.round(total * 3 / 60))} ${Math.round(total * 3 / 60) > 1 ? 'minutes' : 'minute'} (more on a slow computer).` : '';
+        // About 3 s a battle; a battle with a Python robot in it takes about
+        // 12 s (Python runs slower, and starts up for each battle).
+        const python = entries.filter(e => !e.problem && SandboxedBot.isPython(e.code)).length / Math.max(1, ready);
+        const seconds = total * (3 + 9 * (1 - Math.pow(1 - python, Math.min(size, ready))));
+        const minutes = Math.max(1, Math.round(seconds / 60));
+        el('tournament-plan').textContent = ready >= 2 ? `${total} battles in all, about ${minutes} ${minutes > 1 ? 'minutes' : 'minute'}` +
+            ` (more on a slow computer${python > 0 ? '; Python robots make battles slower' : ''}, and robots with errors on every turn slow their battles down too).` : '';
     }
 
     // Splits the robots into groups of up to `size`, as even as possible, with no group of one.
@@ -154,13 +183,20 @@ namespace Tournament {
                 const seed = 5000 + round * 100 + g;
                 rng.setSeed(seed);
                 const game = new Game(new GaiaData(), 10000);
-                try {
-                    for (const i of group) game.addRobot(await SandboxedBot.load(ready[i].code, rng.getUniformInt(0, 2147483647)), ready[i].name, true);
-                } catch (e) {
-                    game.stop();
-                    setStatus(`A robot couldn't battle: ${e instanceof Error ? e.message : e}`, 'error');
-                    continue;
+                // A robot that can't load (rare: problems are found when robots
+                // are added) sits this battle out; the others still play.
+                const playing: number[] = [];
+                for (const i of group) {
+                    const seed = rng.getUniformInt(0, 2147483647);
+                    try {
+                        game.addRobot(await SandboxedBot.load(ready[i].code, seed), ready[i].name, true);
+                        playing.push(i);
+                    } catch (e) {
+                        ready[i].problem = e instanceof Error ? e.message : String(e);
+                    }
                 }
+                if (playing.length < 2) { game.stop(); continue; }
+                group.splice(0, group.length, ...playing);
                 let ticks = 0;
                 while (game.gameTime > 0) {
                     await game.run(false);
@@ -209,19 +245,26 @@ namespace Tournament {
         const f1 = (n: number) => (Math.round(n * 10) / 10).toString();
         el('tournament-results').innerHTML = `<h3>Standings${done ? '' : ' so far'}</h3>
             <table><thead><tr><th>Place</th><th>Robot</th><th>Battles</th><th>Wins</th><th>Average score</th><th>Average place</th><th>Kills</th><th>Deaths</th><th>Program errors</th></tr></thead><tbody>
-            ${rows.map((s, i) => `<tr><td>${i + 1}</td><td>${escapeText(s.entry.name)}</td><td>${s.scores.length}</td><td>${f1(s.wins)}</td>` +
+            ${rows.map((s, i) => `<tr><td>${i + 1}</td><td>${escapeText(s.entry.name)}${s.errors / s.scores.length >= 100 ? ' <span class="error">(program errors on most turns)</span>' : ''}</td><td>${s.scores.length}</td><td>${f1(s.wins)}</td>` +
                 `<td>${Math.round(mean(s.scores))}${s.scores.length > 1 ? ' ± ' + Math.round(spread(s.scores)) : ''}</td><td>${f1(mean(s.places))}</td>` +
                 `<td>${s.kills}</td><td>${s.deaths}</td><td>${s.errors}</td></tr>`).join('')}
             </tbody></table>
-            <p class="hint">Robots are ranked by average score. One battle is mostly luck (the map, where the nests are, who is nearby), so each robot plays many, in different groups. The ± shows how uncertain each average is: two robots whose averages are closer than their ± are about equally good. The same robots, loaded in the same order, always get the same results.</p>
+            ${unable().length ? `<p class="message error">Couldn't battle (not in the standings): ${unable().map(e => `${escapeText(e.name)} (${escapeText(e.file)}): ${escapeText(e.problem)}`).join('; ')}</p>` : ''}
+            <p class="hint">Robots are ranked by average score. A robot that does nothing still scores a little (the worth of its own gear, at home), so check the Program errors column too. One battle is mostly luck (the map, where the nests are, who is nearby), so each robot plays many, in different groups. The ± shows how uncertain each average is: two robots whose averages are closer than their ± are about equally good. The same robots, loaded in the same order, always get the same results.</p>
             ${done ? '<p><button id="tournament-csv" class="primary">Save results as CSV</button> <button id="tournament-games-csv">Save every battle as CSV</button></p>' : ''}`;
         const csv = document.getElementById('tournament-csv');
-        if (csv) csv.onclick = () => save('tournament-standings.csv', [['Place', 'Robot', 'File', 'Battles', 'Wins', 'Average score', 'Uncertainty (±)', 'Average place', 'Kills', 'Deaths', 'Program errors'],
-            ...rows.map((s, i) => [i + 1, s.entry.name, s.entry.file, s.scores.length, f1(s.wins), Math.round(mean(s.scores)), Math.round(spread(s.scores)), f1(mean(s.places)), s.kills, s.deaths, s.errors])]);
+        if (csv) csv.onclick = () => save('tournament-standings.csv', [['Place', 'Robot', 'Designer', 'File', 'Language', 'Battles', 'Wins', 'Average score', 'Uncertainty (±)', 'Average place', 'Kills', 'Deaths', 'Program errors', 'Problem'],
+            ...rows.map((s, i) => [i + 1, s.entry.name, designer(s.entry), s.entry.file, language(s.entry), s.scores.length, f1(s.wins), Math.round(mean(s.scores)), Math.round(spread(s.scores)), f1(mean(s.places)), s.kills, s.deaths, s.errors, s.errors / s.scores.length >= 100 ? 'program errors on most turns' : '']),
+            ...unable().map(e => ['', e.name, designer(e), e.file, language(e), 0, '', '', '', '', '', '', '', `couldn't battle: ${e.problem}`])]);
         const games = document.getElementById('tournament-games-csv');
-        if (games) games.onclick = () => save('tournament-battles.csv', [['Round', 'Group', 'Map seed', 'Robot', 'Score', 'Place'],
-            ...played.flatMap(p => p.names.map((name, k) => [p.round, p.group, p.seed, name, p.scores[k], 1 + p.scores.filter(o => o > p.scores[k]).length]))]);
+        if (games) games.onclick = () => save('tournament-battles.csv', [['Round', 'Group', 'Map seed', 'Robot', 'Designer', 'File', 'Score', 'Place'],
+            ...played.flatMap(p => p.names.map((name, k) => { const e = entries.find(x => x.name === name); return [p.round, p.group, p.seed, name, e ? designer(e) : '', e ? e.file : '', p.scores[k], 1 + p.scores.filter(o => o > p.scores[k]).length]; }))]);
     }
+
+    // The robots that couldn't battle, and a robot's designer and language.
+    const unable = () => entries.filter(e => e.problem);
+    const designer = (e: Entry) => (Cards.describe(e.code).fields.designer || '').trim();
+    const language = (e: Entry) => SandboxedBot.isPython(e.code) ? 'Python' : 'JavaScript';
 
     function save(fileName: string, rows: (string | number)[][]) {
         const cell = (v: string | number) => { const t = String(v); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };

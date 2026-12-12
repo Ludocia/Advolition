@@ -1,8 +1,10 @@
-# Python robots (prototype)
+# Python robots
 
-`advolition.py` is a Python library for writing Advolition robots in Python. It runs in the browser with [Pyodide](https://pyodide.org) (real Python compiled to WebAssembly), alongside the JavaScript robots.
+`advolition.py` is the Python library every Advolition robot imports. It runs in the browser with [Pyodide](https://pyodide.org) (real Python compiled to WebAssembly). Python is the game's main language; JavaScript robots still work and can battle Python ones.
 
-**Status: the library works, but the game doesn't load Python robots yet.** The workshop, arena, Test against and the class tournament still take JavaScript only. The library has been tested by playing full battles in the real game engine with a test harness. The Python port of tutorial lesson 6 ([examples/strategist.py](examples/strategist.py)) scored exactly the same as the JavaScript lesson on every map tried (522, 667, 238 and 494 on maps 300–303).
+Load a Python robot from the workshop's **Tutorial lessons** menu, press **New robot**, or load a `.py` script or card, then battle, Test against, or enter it in the class tournament. The game runs Python with the copy of Pyodide in [Code/vendor/pyodide](../Code/vendor/pyodide), so nothing is loaded from other sites.
+
+Every tutorial lesson ([Samples/tutorial](../Samples/tutorial), `lesson0-first-steps.py` to `lesson6-strategist.py`) and every sample robot ([Samples](../Samples), such as `gatherer.py`) has a JavaScript twin with the same name and a `.js` ending. Each pair plays exactly the same moves and scores on the same maps: [tools/parity.js](tools/parity.js) checks this game by game.
 
 ## A Python robot
 
@@ -16,17 +18,19 @@ memory = Memory()
 
 def run(my):
     memory.update(my)
+    robot = me(my)
 
     action = gear_up(my) or bank(my) or pick_up_here(my, memory=memory)
     if action:
         return action
 
-    if time_to_go_home(my):
+    hands_full = len(robot['items']) >= robot['stats']['maxCarry']
+    if time_to_go_home(my) or hands_full or carried_worth(my) >= 60:
         return go_to(my, home(my), 'home')
 
     best = best_item(my, memory=memory)
-    if best is not None and has_time(my, best.pos, best.item.stats.bulk):
-        return go_to(my, best.pos, best.item.name)
+    if best is not None and has_time(my, best['pos'], best['item']['stats']['bulk']):
+        return go_to(my, best['pos'], best['item']['name'])
 
     target = explore_target(my)
     if target is not None and has_time(my, target):
@@ -36,14 +40,14 @@ def run(my):
 
 The "one-line steps" (`gear_up`, `bank`, `pick_up_here`, `relock`, `fire_back`) each return an action, or `None` when they don't apply, so they chain with `or`. (`go_to` always returns an action, a Scan when there's nowhere to go, so check the target before calling it rather than chaining it.)
 
-Examples:
-- [examples/starter.py](examples/starter.py): the robot above.
-- [examples/lesson0_first_steps.py](examples/lesson0_first_steps.py): tutorial lesson 0 in Python, using only the basics.
-- [examples/strategist.py](examples/strategist.py): tutorial lesson 6, written with the one-line steps.
+Examples (in the workshop's Tutorial lessons menu):
+- [Samples/tutorial](../Samples/tutorial): lessons 0 to 6. Lesson 0 uses only plain Python; lessons 1 to 5 each add one idea; lesson 6 is written with the one-line steps.
+- [examples/starter.py](examples/starter.py) ("Starter" in the menu): the robot above. It scores about the same as lesson 4 (356 ± 43 in the standard comparison).
+- The sample robots in [Samples](../Samples) (`gatherer.py` and so on): longer robots with their own helper functions. They copy the map into plain lists with `to_py` once a turn, which keeps a turn at about 3 to 5 ms.
 
 ## Reading the game data
 
-`my` is the same scan data a JavaScript robot gets (see "myData" in How to play). Read it either way:
+`my` is the same scan data a JavaScript robot gets (see "my (myData in JavaScript)" in How to play). Read it either way:
 
 ```python
 my['gameTime']            my.gameTime
@@ -51,13 +55,15 @@ me(my)['stats']['armor']  me(my).stats.armor
 ```
 
 - Field names are the game's own, in camelCase (`gameTime`, `maxCarry`, `isEquipped`). A misspelled name is an error that lists the fields there are: `no field named 'gametime' (it has: rules, mapSize, myID, gameTime, …)`.
-- Lists work like Python lists: `len`, `for`, `[i]`, `[-1]`, slices, `in`.
+- Lists work like Python lists: `len`, `for`, `[i]`, `[-1]`, slices, `in`, `index`, `count`, `+`. `my['robots'][i]` is `None` for a robot you haven't seen yet.
+- Objects have `len()`, `in` and `.get(name, default)`. They have no `keys()` or `items()` method (a robot has a field called `items`); `to_py(obj)` gives a plain dict.
+- `to_py(data)` copies any game data into plain Python dicts and lists. Each read of the game data goes through to the game (about 17 µs), so to go through the whole map, copy it once: `grid = to_py(my['tileMap'])` takes under a millisecond.
 - The data is read-only: it's a fresh copy every turn. Keep your own values in variables.
 - A field named `from` (in `lastHit`) is a Python keyword, so read it as `hit['from']` or `hit.get('from')`.
 
 ## Positions
 
-Anything with an x and a y works as a position: `Pos(3, 4)`, a tuple `(3, 4)`, a dict `{'x': 3, 'y': 4}`, or a position from the game data. Positions compare by tile, so `here(my) == home(my)` and `here(my) == (5, 19)` work. `Pos` also works in sets and as dict keys, and has `distance_to(other)`.
+Anything with an x and a y works as a position: `Pos(3, 4)`, a tuple `(3, 4)`, a dict `{'x': 3, 'y': 4}`, or a position from the game data. Positions compare by tile, so `here(my) == home(my)` and `here(my) == (5, 19)` work, and they unpack: `x, y = here(my)`, `x, y = me(my).pos`. `Pos` also works in sets and as dict keys, sorts, adds and subtracts (`Pos(3, 4) + (1, 0)` is `Pos(4, 4)`), and has `distance_to(other)` and `neighbors()` (the 8 tiles around it). Helpers that return a position (`explore_target`, `hub_center`, `nearest_tile`, `patrol_target`, and each step of `find_path`) return a `Pos`.
 
 ## What's in the library
 
@@ -74,7 +80,7 @@ Every JavaScript helper has a Python version with a snake_case name and the same
 | Items | `find_items(my, min_worth=, raid=, max_steps=, avoid=, memory=, min_worth_per_bulk=)`, `best_item(…)`, `can_take(my, x, y, item)`, `loot_items(my)`, `carried_worth(my)`, `nest_owner(my, x, y)`, `expiring_items(my, within_ticks=250, min_worth=10)`, `nest_unlock_in(my, min_worth=10)` | `findItems`, … |
 | Fighting | `other_robots(my, max_age=INFINITY)`, `is_on_own_nest(robot)`, `can_hit(my, target)`, `hit_damage(my, attacker, defender)`, `duel(my, other)` (`.i_win`, `.my_ticks`, `.their_ticks`, `.my_hits`, `.their_hits`), `nearest_robot(my, max_age=30)` | `otherRobots`, `duel` (`iWin`, …), … |
 | Timing | `ticks_until_new_items(my)`, `ticks_until_hub_prize(my)`, `hub_center(my)` | `ticksUntilNewItems`, … |
-| Memory | `memory = Memory()`; `memory.update(my)`, `.was_just_hit(my, ticks=30)`, `.recent_shots`, `.is_dangerous(my, x, y, radius=4, for_ticks=1500)`, `.take_failed_at`, `.was_raided`, `.recent_raids` | `new Memory()`, `wasJustHit`, … |
+| Memory | `memory = Memory()`; `memory.update(my)`, `.was_just_hit(my, ticks=30)`, `.recent_shots(my, for_ticks=1500)`, `.is_dangerous(my, x, y, radius=4, for_ticks=1500)`, `.take_failed_at(my, x, y, for_ticks=300)`, `.was_raided(my, for_ticks=1500)`, `.recent_raids(my, for_ticks=1500)` | `new Memory()`, `wasJustHit`, … |
 
 ### One-line steps (Python only)
 
@@ -103,19 +109,22 @@ Measured on a 4-core cloud machine, in Chromium:
 
 | | JavaScript | Python |
 |---|---|---|
-| One decision, lesson 6 (including handing the data over) | about 1 ms | about 2.1 ms |
+| One decision, lesson 6 (including handing the data over) | about 1 ms | about 2.3 ms (about 3 ms for the larger samples) |
 | One battle, 4 robots, one of them in Python | about 2.0 s | about 2.5 s, plus about 1.4 s to start Python |
 | Download | | about 5.7 MB compressed, once, then cached |
-| Memory, 4 Python robots | | about +300 MB |
+| Memory | | about 125 MB per Python robot; about 500 MB for four in one battle |
 
 Code students write themselves runs about 20 times slower in Python than in JavaScript (a route search written in Python took 3.3 ms instead of 0.15 ms), so heavy loops can reach the game's limit of 1 second per decision sooner.
 
-## What's left to make Python playable in the game
+## How the game runs Python robots
 
-- Load Pyodide in the robot worker for `.py` scripts, and host the Pyodide files with the game.
-- Workshop: a language choice for new robots, Python syntax checking and error hints, Python lessons.
-- Keep Python loaded between battles, so Test against and the tournament don't pay the start-up time for every battle.
-- Same results every time: `PYTHONHASHSEED=0`, and `random` seeded per robot (the test harness already does both).
+- Code with a `def` line, or that imports `advolition`, is Python.
+- Each Python robot gets its own worker, like a JavaScript robot. Pyodide starts first (it needs to download files), then the worker is locked down the same way (no network, storage or other workers) before the robot's code runs.
+- A worker that finishes a battle cleanly is kept for a few minutes, for the next battle with exactly the same code. So a 10-battle Test against starts Python once. Workers are never shared between different code, so one robot can't change Python for another.
+- Every load starts the robot afresh: the library is imported again, `random` is seeded per robot, and `PYTHONHASHSEED` is 0, so the same code always plays the same way. `random` draws the same numbers as a JavaScript robot's `Math.random` with the same seed, so `int(random.random() * n)` picks what `Math.floor(Math.random() * n)` picks (the Gatherer uses this for its random side-steps).
+- The robot's code runs as a module of its own (`__robot__`, registered in `sys.modules`), so `dataclasses`, `pickle` and `from __future__ import annotations` work as usual.
+- Errors inside `run` are caught in Python and reported as `Type: message (line N)`, which costs little even for a robot that fails every turn.
+- What `print` writes during a turn (at most 3 lines) goes in the robot's log as `Prints: ...`.
 
 ## Testing the library
 
@@ -125,5 +134,6 @@ The tools in [tools/](tools) need Node and Playwright with Chromium. Install Pyo
 cd Python/tools && npm install
 ```
 
-- `node pygames.js lesson6-strategist:strategist.py --seeds 300,301 --capture` plays real battles (against Gatherer, Prospector and Bounty Hunter) with a JavaScript tutorial lesson and its Python version in the same seat on the same maps, and compares their scores. A faithful port scores exactly the same. `--capture` also saves game data for the next test.
-- `node libtest.js` calls every library function on that saved game data (57 checks, at two moments in a game), including the error messages for wrong arguments.
+- `node parity.js ../../Samples/gatherer.js ../../Samples/gatherer.py 8` plays 8 games with a JavaScript robot and then its Python port in the same seat on the same maps, and checks that every move matches. It also reports the mean and longest turn time of each.
+- `node pygames.js lesson6-strategist:lesson6-strategist.py --seeds 300,301 --capture` plays real battles (against Gatherer, Prospector and Bounty Hunter) with a JavaScript tutorial lesson and its Python version in the same seat on the same maps, and compares their scores. A faithful port scores exactly the same. `--capture` also saves game data for the next test.
+- `node libtest.js` calls every library function on that saved game data (69 checks, at two moments in a game), including the error messages for wrong arguments.
